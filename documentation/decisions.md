@@ -75,13 +75,22 @@ acceptate. Vitezele lipsă sunt ignorate. Nu se amestecă viteza GPS cu
 viteza derivată din coordonate. Dacă toate valorile lipsesc, rezultatul
 este 0.
 
+**Viteza curentă** (afișarea live) este distanța Haversine cumulată pe
+ultimele 10 secunde de puncte acceptate, împărțită la durata reală a
+ferestrei. Nu depinde de `Position.speed`, care poate lipsi sau varia;
+dacă există un singur punct, se folosește viteza raportată de GPS. Harta
+live urmărește automat ultima poziție, iar ecranul afișează ora ultimei
+poziții primite.
+
 Statisticile se calculează o singură dată, la oprirea călătoriei, din
 punctele salvate local; calculul este determinist și poate fi refăcut.
 
 ## 3. Colectarea GPS
 
-- `geolocator`, `LocationAccuracy.high`, interval de 5 secunde și
-  distanță minimă de 10 metri (`lib/config.dart`).
+- `geolocator`, `LocationAccuracy.bestForNavigation`, interval de 2
+  secunde și distanță minimă de 5 metri (`lib/config.dart`). Alegerea
+  GPS-11 oferă o hartă live utilă; consumul de baterie este mai mare
+  decât la 5 s/10 m și trebuie verificat pe dispozitiv (TEST-10).
 - Se păstrează pentru fiecare punct: latitudine, longitudine, timestamp
   UTC, acuratețe, viteză (dacă există) și altitudine (dacă există).
 - Pe Android, fluxul rulează cu un **foreground service** și o

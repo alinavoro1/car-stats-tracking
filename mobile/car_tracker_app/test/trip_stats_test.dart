@@ -72,7 +72,32 @@ void main() {
       expect(result.validPoints.length, 1);
       expect(result.distanceMeters, 0);
       expect(result.maxSpeedMps, 10);
+      expect(result.currentSpeedMps, 10);
       expect(result.movingDurationSeconds, 0);
+    });
+
+    test('viteza curentă este media ultimelor 10 secunde', () {
+      final result = analyzeTrip(
+        [
+          point(sequence: 0, latitude: 44.0, longitude: 26.0, recordedAt: start),
+          point(
+            sequence: 1,
+            latitude: 44.00045,
+            longitude: 26.0,
+            recordedAt: start.add(const Duration(seconds: 10)),
+          ),
+          point(
+            sequence: 2,
+            latitude: 44.0009,
+            longitude: 26.0,
+            recordedAt: start.add(const Duration(seconds: 20)),
+          ),
+        ],
+        startedAt: start,
+        endedAt: start.add(const Duration(seconds: 20)),
+      );
+
+      expect(result.currentSpeedMps, closeTo(5.0, 0.3));
     });
 
     test('două puncte identice în timp diferit înseamnă staționare', () {

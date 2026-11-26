@@ -6,7 +6,9 @@ import 'config.dart';
 /// depindă direct de API-ul pluginului.
 class LocationService {
   AndroidSettings get _streamSettings => AndroidSettings(
-        accuracy: LocationAccuracy.high,
+        // bestForNavigation folosește și senzorii, pentru un traseu mai
+        // stabil în oraș, unde semnalul GPS singur este zgomotos.
+        accuracy: LocationAccuracy.bestForNavigation,
         distanceFilter: AppConfig.locationDistanceFilterMeters,
         intervalDuration: AppConfig.locationInterval,
         foregroundNotificationConfig: const ForegroundNotificationConfig(
@@ -29,7 +31,7 @@ class LocationService {
     try {
       return await Geolocator.getCurrentPosition(
         locationSettings: AndroidSettings(
-          accuracy: LocationAccuracy.high,
+          accuracy: LocationAccuracy.bestForNavigation,
           timeLimit: const Duration(seconds: 20),
         ),
       );

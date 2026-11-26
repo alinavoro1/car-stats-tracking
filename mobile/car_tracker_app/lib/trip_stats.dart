@@ -17,6 +17,10 @@ const double movingSpeedThresholdMps = 1.0;
 /// Întreruperile de semnal mai lungi nu sunt considerate staționare.
 const int maxSegmentGapSeconds = 60;
 
+/// GPS-11: viteza curentă este media deplasării pe ultimele 10 secunde.
+/// Astfel nu depinde de `Position.speed`, care poate lipsi sau varia.
+const int currentSpeedWindowSeconds = 10;
+
 /// Distanța în metri dintre două coordonate, prin formula Haversine.
 double haversineMeters(
   double lat1,
@@ -47,6 +51,7 @@ class AnalysisResult {
     required this.stationaryDurationSeconds,
     required this.totalDurationSeconds,
     required this.averageSpeedMps,
+    required this.currentSpeedMps,
   });
 
   final List<GpsPoint> validPoints;
@@ -57,6 +62,9 @@ class AnalysisResult {
   final int stationaryDurationSeconds;
   final int totalDurationSeconds;
   final double averageSpeedMps;
+
+  /// Viteza pentru afișarea live, din ultimele secunde de deplasare.
+  final double currentSpeedMps;
 }
 
 /// Calculează distanța și statisticile dintr-o listă de puncte GPS.
@@ -142,7 +150,56 @@ AnalysisResult analyzeTrip(
     stationaryDurationSeconds: stationarySeconds,
     totalDurationSeconds: totalSeconds,
     averageSpeedMps: averageSpeedMps,
+    currentSpeedMps: _currentSpeedMps(valid),
   );
+}
+
+double _currentSpeedMps(List<GpsPoint> validPoints) {
+  if (validPoints.isEmpty) {
+    return 0;
+  }
+
+  final last = validPoints.last;
+  if (validPoints.length == 1) {
+    final reported = last.speedMps;
+    if (reported != null && reported.isFinite && reported >= 0) {
+      return reported;
+    }
+    return 0;
+  }
+
+  final windowStart = last.recordedAt
+      .subtract(const Duration(seconds: currentSpeedWindowSeconds));
+  var start = validPoints.length - 2;
+  while (start > 0 &&
+      validPoints[start - 1].recordedAt.isAfter(windowStart)) {
+    start -= 1;
+  }
+
+  var distance = 0.0;
+  for (var index = start + 1; index < validPoints.length; index++) {
+    distance += haversineMeters(
+      validPoints[index - 1].latitude,
+      validPoints[index - 1].longitude,
+      validPoints[index].latitude,
+      validPoints[index].longitude,
+    );
+  }
+
+  final seconds = last.recordedAt
+          .difference(validPoints[start].recordedAt)
+          .inMilliseconds /
+      1000.0;
+  if (seconds <= 0) {
+    final reported = last.speedMps;
+    if (reported != null && reported.isFinite && reported >= 0) {
+      return reported;
+    }
+    return 0;
+  }
+
+  final speed = distance / seconds;
+  return speed.isFinite && speed >= 0 ? speed : 0;
 }
 
 bool _isPointAcceptable(GpsPoint point) {
