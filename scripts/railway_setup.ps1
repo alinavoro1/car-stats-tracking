@@ -48,12 +48,35 @@ else {
 Write-Host "Setez variabilele aplicatiei..."
 & $railwayExe variable set -p $ProjectId -e $Environment -s $Service --skip-deploys `
     "DATABASE_URL=`${{$DatabaseService.DATABASE_URL}}" `
-    "ACCESS_TOKEN_EXPIRE_MINUTES=60" 2>$null | Out-Host
+    "ACCESS_TOKEN_EXPIRE_MINUTES=5256000" 2>$null | Out-Host
 
-Write-Host "Generez SECRET_KEY..."
-python -c "import secrets; print(secrets.token_urlsafe(48))" |
-    & $railwayExe variable set SECRET_KEY --stdin -p $ProjectId -e $Environment -s $Service --skip-deploys 2>$null |
-    Out-Host
+# AUTH-11: SECRET_KEY trebuie sa ramana aceeasi intre deploy-uri. Daca o
+# regeneram, toate tokenurile existente devin invalide si utilizatorii
+# sunt delogati. O generam doar cand lipseste.
+$secretExists = $false
+$rawVariables = & $railwayExe variables --project $ProjectId --environment $Environment --service $Service --json 2>$null
+if ($rawVariables) {
+    try {
+        $parsedVariables = $rawVariables | ConvertFrom-Json
+        if ($parsedVariables.PSObject.Properties.Name -contains "SECRET_KEY") {
+            $secretValue = "$($parsedVariables.SECRET_KEY)".Trim()
+            $secretExists = $secretValue.Length -gt 0
+        }
+    }
+    catch {
+        # Raspunsul nu a putut fi interpretat; verificam dupa deploy.
+    }
+}
+
+if ($secretExists) {
+    Write-Host "SECRET_KEY exista deja; il pastrez neschimbat."
+}
+else {
+    Write-Host "Generez SECRET_KEY o singura data..."
+    python -c "import secrets; print(secrets.token_urlsafe(48))" |
+        & $railwayExe variable set SECRET_KEY --stdin -p $ProjectId -e $Environment -s $Service --skip-deploys 2>$null |
+        Out-Host
+}
 
 Write-Host "Verific domeniul public..."
 $domain = $null

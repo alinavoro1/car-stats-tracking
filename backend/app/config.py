@@ -15,7 +15,9 @@ class Settings(BaseSettings):
     )
     # Obligatoriu: fără valoare implicită, ca să nu existe un secret în cod.
     secret_key: str
-    access_token_expire_minutes: int = 60
+    # AUTH-11: sesiunea ține până la dezinstalarea aplicației. Valoarea
+    # implicită este de 10 ani; poate fi schimbată din variabilele de mediu.
+    access_token_expire_minutes: int = 60 * 24 * 365 * 10
 
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
