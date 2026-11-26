@@ -68,6 +68,31 @@ Migrațiile Alembic rulează automat la pornirea containerului.
 - Hosting: Railway, plan trial. Nu este un mediu de producție și poate
   fi oprit după testare.
 
+## Actualizarea instanței după EPIC 16
+
+Corecturile pentru sesiune, GPS live și rutele estimate au nevoie de un
+**redeploy al backend-ului**, nu doar de un APK nou:
+
+1. Rulează din nou scriptul, cu un token Railway valid:
+   ```bash
+   powershell -ExecutionPolicy Bypass -File scripts\railway_setup.ps1
+   ```
+   Scriptul păstrează `SECRET_KEY` existent (nu deloghează utilizatorii)
+   și setează `ACCESS_TOKEN_EXPIRE_MINUTES=5256000`.
+2. La pornire, containerul rulează migrația `0003_estimated_points`,
+   care adaugă `gps_points.is_estimated`.
+3. APK-ul din `backend/static/car-tracker-test.apk` este deja
+   reconstruit pentru adresa cloud. După deploy, `/download` servește
+   versiunea nouă; hash-ul este în instrucțiunile de pe Desktop.
+4. Verifică `/api/v1/health`, `/download` și `/docs`, apoi autentifică-te
+   și repornește aplicația: sesiunea trebuie să rămână activă.
+5. Reconstrucția rutelor folosește serviciul public OSRM, deci
+   telefonul are nevoie de internet pentru această etapă. Fără internet,
+   întreruperea rămâne marcată și este reîncercată ulterior.
+
+Pentru backend-ul local, repornește procesul după modificarea
+`backend/.env`, ca `ACCESS_TOKEN_EXPIRE_MINUTES` să fie recitit.
+
 ## După deploy
 
 1. Backend-ul are baza de date goală; **primul cont înregistrat devine
