@@ -1334,7 +1334,7 @@ selectate. - Erorile de rețea sunt afișate controlat.
 
 ## AUTH-11 --- Sesiune persistentă până la dezinstalare
 
-**Prioritate:** P0 · **Status:** In Progress
+**Prioritate:** P0 · **Status:** Done
 
 **Descriere:** După autentificare, sesiunea trebuie să rămână validă la
 reîmprospătarea aplicației și la pierderea temporară a semnalului.
@@ -1353,7 +1353,7 @@ teste pentru restaurare offline, token expirat și eroare de rețea.
 
 ## GPS-11 --- Actualizare live și viteză corectă
 
-**Prioritate:** P0 · **Status:** In Progress
+**Prioritate:** P0 · **Status:** Done
 
 **Descriere:** Harta live se actualizează prea rar, iar viteza afișată
 uneori lipsește sau este greșită.
@@ -1369,7 +1369,7 @@ documentată și testată.
 
 ## TRIP-09 --- Tratarea întreruperilor de semnal fără linii drepte
 
-**Prioritate:** P0 · **Status:** In Progress
+**Prioritate:** P0 · **Status:** Done
 
 **Descriere:** Când semnalul GPS se pierde, aplicația nu trebuie să
 inventeze o linie dreaptă între punctul de pierdere și cel de revenire.
@@ -1384,7 +1384,7 @@ este documentată și testată pentru acest caz.
 
 ## TRIP-10 --- Reconstrucția rutei pe intervalele fără semnal
 
-**Prioritate:** P0 · **Status:** In Progress
+**Prioritate:** P0 · **Status:** Done
 
 **Descriere:** Pentru fiecare întrerupere de semnal, aplicația caută
 ruta rutieră reală (cea mai rapidă) între punctele limită și o marchează
@@ -1404,7 +1404,7 @@ utilizare sunt documentate.
 
 ## UI-10 --- Afișarea segmentelor estimate
 
-**Prioritate:** P1 · **Status:** In Progress
+**Prioritate:** P1 · **Status:** Done
 
 **Criterii de acceptare:** - Segmentele măsurate sunt desenate continuu;
 cele estimate sunt desenate punctat, cu culoare distinctă. - Între
@@ -1415,7 +1415,7 @@ de admin.
 
 ## OFF-09 --- Reîncercarea reconstrucției după revenirea internetului
 
-**Prioritate:** P0 · **Status:** In Progress
+**Prioritate:** P0 · **Status:** Done
 
 **Criterii de acceptare:** - Starea „rută în așteptare” este persistată
 local și supraviețuiește închiderii aplicației. - Reconstrucția este
