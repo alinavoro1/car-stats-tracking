@@ -110,6 +110,10 @@ class AnalysisResult {
       .where((gap) => !gap.hasEstimatedRoute)
       .fold(0, (total, gap) => total + gap.durationSeconds);
 
+  int get estimatedGapSeconds => gaps
+      .where((gap) => gap.hasEstimatedRoute)
+      .fold(0, (total, gap) => total + gap.durationSeconds);
+
   /// Viteza pentru afișarea live, din ultimele secunde de deplasare.
   final double currentSpeedMps;
 }

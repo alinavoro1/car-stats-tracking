@@ -203,6 +203,15 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                             style: theme.textTheme.bodySmall,
                           ),
                         ],
+                        if (analysis.estimatedDistanceMeters > 0 &&
+                            analysis.estimatedGapSeconds > 0) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Viteză medie pe porțiunea estimată: '
+                            '${formatSpeed(analysis.estimatedDistanceMeters / analysis.estimatedGapSeconds)}',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
                         if (analysis.unresolvedGapCount > 0) ...[
                           const SizedBox(height: 8),
                           Text(
