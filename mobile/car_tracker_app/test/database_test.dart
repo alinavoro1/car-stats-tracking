@@ -169,6 +169,19 @@ void main() {
 
     final pending = await database.getTripsPendingRoute('user@example.com');
     expect(pending.map((item) => item.id), ['gap']);
+
+    await database.updateTrip(
+      trip(
+        id: 'gap',
+        status: TripStatus.completed,
+        endedAt: DateTime.utc(2026, 1, 1, 13),
+        routePending: false,
+      ),
+    );
+    expect(
+      await database.getTripsPendingRoute('user@example.com'),
+      isEmpty,
+    );
   });
 
   test('starea de sincronizare și eroarea sunt persistate', () async {

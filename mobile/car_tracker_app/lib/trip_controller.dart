@@ -41,7 +41,7 @@ class TripController extends ChangeNotifier {
         Connectivity().onConnectivityChanged.listen((results) {
       final online = results.any((result) => result != ConnectivityResult.none);
       if (online) {
-        unawaited(syncPendingTrips());
+        unawaited(_retryRoutesAndSync());
       }
     });
   }
@@ -108,7 +108,7 @@ class TripController extends ChangeNotifier {
       _liveAnalysis = analyzeTrip(_activePoints, startedAt: active.startedAt);
     }
     await refreshHistory();
-    unawaited(syncPendingTrips());
+    unawaited(_retryRoutesAndSync());
   }
 
   Future<void> refreshHistory() async {
@@ -421,6 +421,23 @@ class TripController extends ChangeNotifier {
       );
     } finally {
       _reconstructing = false;
+    }
+  }
+
+  /// OFF-09: reîncearcă rutele rămase în așteptare, apoi trimite la
+  /// server călătoriile modificate și celelalte sincronizări restante.
+  Future<void> _retryRoutesAndSync() async {
+    await _reconstructPendingRoutes();
+    await syncPendingTrips();
+  }
+
+  Future<void> _reconstructPendingRoutes() async {
+    final trips = await db.getTripsPendingRoute(ownerEmail);
+    for (final trip in trips) {
+      if (_disposed) {
+        return;
+      }
+      await _reconstructTripGaps(trip);
     }
   }
 
