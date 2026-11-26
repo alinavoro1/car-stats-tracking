@@ -41,11 +41,48 @@ double haversineMeters(
   return 2 * earthRadiusMeters * math.asin(math.sqrt(a));
 }
 
+/// O întrerupere de semnal dintre două puncte GPS măsurate.
+class TripGap {
+  const TripGap({
+    required this.from,
+    required this.to,
+    required this.hasEstimatedRoute,
+  });
+
+  final GpsPoint from;
+  final GpsPoint to;
+  final bool hasEstimatedRoute;
+
+  int get durationSeconds =>
+      to.recordedAt.difference(from.recordedAt).inSeconds;
+
+  /// Distanța în linie dreaptă; folosită doar pentru diagnostic, niciodată
+  /// ca distanță parcursă.
+  double get directDistanceMeters => haversineMeters(
+        from.latitude,
+        from.longitude,
+        to.latitude,
+        to.longitude,
+      );
+}
+
+/// Un segment de hartă desenat continuu. Segmentele estimate provin din
+/// rutarea OSRM, nu din măsurători GPS.
+class RouteSegment {
+  const RouteSegment({required this.points, required this.isEstimated});
+
+  final List<GpsPoint> points;
+  final bool isEstimated;
+}
+
 class AnalysisResult {
   const AnalysisResult({
     required this.validPoints,
     required this.invalidPointIds,
     required this.distanceMeters,
+    required this.measuredDistanceMeters,
+    required this.estimatedDistanceMeters,
+    required this.gaps,
     required this.maxSpeedMps,
     required this.movingDurationSeconds,
     required this.stationaryDurationSeconds,
@@ -57,11 +94,21 @@ class AnalysisResult {
   final List<GpsPoint> validPoints;
   final List<String> invalidPointIds;
   final double distanceMeters;
+  final double measuredDistanceMeters;
+  final double estimatedDistanceMeters;
+  final List<TripGap> gaps;
   final double maxSpeedMps;
   final int movingDurationSeconds;
   final int stationaryDurationSeconds;
   final int totalDurationSeconds;
   final double averageSpeedMps;
+
+  int get unresolvedGapCount =>
+      gaps.where((gap) => !gap.hasEstimatedRoute).length;
+
+  int get unresolvedGapSeconds => gaps
+      .where((gap) => !gap.hasEstimatedRoute)
+      .fold(0, (total, gap) => total + gap.durationSeconds);
 
   /// Viteza pentru afișarea live, din ultimele secunde de deplasare.
   final double currentSpeedMps;
@@ -75,11 +122,18 @@ AnalysisResult analyzeTrip(
   DateTime? endedAt,
 }) {
   final ordered = [...points]
-    ..sort((a, b) => a.sequenceNumber.compareTo(b.sequenceNumber));
+    ..sort((a, b) {
+      final byTime = a.recordedAt.compareTo(b.recordedAt);
+      return byTime != 0
+          ? byTime
+          : a.sequenceNumber.compareTo(b.sequenceNumber);
+    });
 
   final valid = <GpsPoint>[];
   final invalidIds = <String>[];
   var distanceMeters = 0.0;
+  var measuredDistanceMeters = 0.0;
+  var estimatedDistanceMeters = 0.0;
   var maxSpeedMps = 0.0;
   var movingSeconds = 0;
   var stationarySeconds = 0;
@@ -115,24 +169,45 @@ AnalysisResult analyzeTrip(
         continue;
       }
 
-      distanceMeters += segmentMeters;
-      if (seconds <= maxSegmentGapSeconds) {
-        if (impliedSpeedMps >= movingSpeedThresholdMps &&
+      final estimatedSegment =
+          previous.isEstimated || point.isEstimated;
+      if (!estimatedSegment && seconds > maxSegmentGapSeconds) {
+        // TRIP-09: semnalul s-a pierdut și nu există rută reconstruită.
+        // Nu adăugăm distanță și nu inventăm timp de deplasare.
+        // Întreruperea este raportată în `gaps`.
+      } else {
+        distanceMeters += segmentMeters;
+        if (estimatedSegment) {
+          estimatedDistanceMeters += segmentMeters;
+          // Durata rutei estimate contează ca deplasare, ca viteza medie
+          // să includă perioada în care GPS-ul a lipsit.
+          if (segmentMeters >= minMovingDistanceMeters) {
+            movingSeconds += seconds.round();
+          } else {
+            stationarySeconds += seconds.round();
+          }
+        } else if (impliedSpeedMps >= movingSpeedThresholdMps &&
             segmentMeters >= minMovingDistanceMeters) {
+          measuredDistanceMeters += segmentMeters;
           movingSeconds += seconds.round();
         } else {
+          measuredDistanceMeters += segmentMeters;
           stationarySeconds += seconds.round();
         }
       }
     }
 
     valid.add(point);
-    final gpsSpeed = point.speedMps;
-    if (gpsSpeed != null && gpsSpeed > maxSpeedMps) {
-      maxSpeedMps = gpsSpeed;
+    if (!point.isEstimated) {
+      final gpsSpeed = point.speedMps;
+      if (gpsSpeed != null && gpsSpeed > maxSpeedMps) {
+        maxSpeedMps = gpsSpeed;
+      }
     }
     previous = point;
   }
+
+  final gaps = _findGaps(valid);
 
   final end = endedAt ??
       (valid.isEmpty ? startedAt : valid.last.recordedAt);
@@ -145,6 +220,9 @@ AnalysisResult analyzeTrip(
     validPoints: valid,
     invalidPointIds: invalidIds,
     distanceMeters: distanceMeters,
+    measuredDistanceMeters: measuredDistanceMeters,
+    estimatedDistanceMeters: estimatedDistanceMeters,
+    gaps: List.unmodifiable(gaps),
     maxSpeedMps: maxSpeedMps,
     movingDurationSeconds: movingSeconds,
     stationaryDurationSeconds: stationarySeconds,
@@ -152,6 +230,96 @@ AnalysisResult analyzeTrip(
     averageSpeedMps: averageSpeedMps,
     currentSpeedMps: _currentSpeedMps(valid),
   );
+}
+
+/// Întreruperile dintre punctele măsurate. O întrerupere este considerată
+/// reconstruită dacă între capete există puncte estimate acceptate.
+List<TripGap> _findGaps(List<GpsPoint> validPoints) {
+  final gaps = <TripGap>[];
+  final measured =
+      validPoints.where((point) => !point.isEstimated).toList(growable: false);
+
+  for (var index = 1; index < measured.length; index++) {
+    final from = measured[index - 1];
+    final to = measured[index];
+    final seconds =
+        to.recordedAt.difference(from.recordedAt).inMilliseconds / 1000.0;
+    if (seconds <= maxSegmentGapSeconds) {
+      continue;
+    }
+    final hasEstimatedRoute = validPoints.any(
+      (point) =>
+          point.isEstimated &&
+          point.recordedAt.isAfter(from.recordedAt) &&
+          point.recordedAt.isBefore(to.recordedAt),
+    );
+    gaps.add(
+      TripGap(from: from, to: to, hasEstimatedRoute: hasEstimatedRoute),
+    );
+  }
+  return gaps;
+}
+
+/// Împarte punctele în segmente desenabile. Nu se desenează nicio linie
+/// peste o întrerupere rămasă fără rută; segmentele estimate sunt separate
+/// pentru a putea fi desenate punctat.
+List<RouteSegment> buildRouteSegments(List<GpsPoint> points) {
+  final ordered = [...points]
+    ..sort((a, b) {
+      final byTime = a.recordedAt.compareTo(b.recordedAt);
+      return byTime != 0
+          ? byTime
+          : a.sequenceNumber.compareTo(b.sequenceNumber);
+    });
+
+  final segments = <RouteSegment>[];
+  var current = <GpsPoint>[];
+  var currentEstimated = false;
+
+  void flush() {
+    if (current.length >= 2) {
+      segments.add(
+        RouteSegment(
+          points: List.unmodifiable(current),
+          isEstimated: currentEstimated,
+        ),
+      );
+    }
+    current = [];
+  }
+
+  for (final point in ordered) {
+    if (current.isEmpty) {
+      current.add(point);
+      currentEstimated = point.isEstimated;
+      continue;
+    }
+
+    final previous = current.last;
+    final seconds = point.recordedAt
+            .difference(previous.recordedAt)
+            .inMilliseconds /
+        1000.0;
+    final unresolvedGap =
+        seconds > maxSegmentGapSeconds &&
+        !previous.isEstimated &&
+        !point.isEstimated;
+
+    if (unresolvedGap) {
+      flush();
+      current.add(point);
+      currentEstimated = point.isEstimated;
+    } else if (point.isEstimated != currentEstimated) {
+      flush();
+      current.add(previous);
+      current.add(point);
+      currentEstimated = point.isEstimated;
+    } else {
+      current.add(point);
+    }
+  }
+  flush();
+  return segments;
 }
 
 double _currentSpeedMps(List<GpsPoint> validPoints) {

@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models.dart';
+import '../trip_stats.dart';
 
 /// Harta traseului în timpul călătoriei active.
 class LiveTripMap extends StatefulWidget {
@@ -90,6 +91,7 @@ class _LiveTripMapState extends State<LiveTripMap> {
     final coordinates = widget.points
         .map((point) => LatLng(point.latitude, point.longitude))
         .toList(growable: false);
+    final segments = buildRouteSegments(widget.points);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
@@ -114,15 +116,31 @@ class _LiveTripMapState extends State<LiveTripMap> {
                         'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                     userAgentPackageName: 'com.example.car_tracker_app',
                   ),
-                  if (coordinates.length >= 2)
+                  if (segments.isNotEmpty)
                     PolylineLayer(
-                      polylines: [
-                        Polyline(
-                          points: coordinates,
-                          strokeWidth: 5,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ],
+                      polylines: segments
+                          .map(
+                            (segment) => Polyline(
+                              points: segment.points
+                                  .map(
+                                    (point) => LatLng(
+                                      point.latitude,
+                                      point.longitude,
+                                    ),
+                                  )
+                                  .toList(growable: false),
+                              strokeWidth: 5,
+                              color: segment.isEstimated
+                                  ? const Color(0xFFEF6C00)
+                                  : theme.colorScheme.primary,
+                              pattern: segment.isEstimated
+                                  ? StrokePattern.dashed(
+                                      segments: const [10, 6],
+                                    )
+                                  : const StrokePattern.solid(),
+                            ),
+                          )
+                          .toList(growable: false),
                     ),
                   MarkerLayer(
                     markers: [

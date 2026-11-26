@@ -9,6 +9,7 @@ GpsPoint point({
   required DateTime recordedAt,
   double? speedMps,
   double? accuracyMeters,
+  bool isEstimated = false,
 }) {
   return GpsPoint(
     id: 'p$sequence',
@@ -19,6 +20,7 @@ GpsPoint point({
     sequenceNumber: sequence,
     speedMps: speedMps,
     accuracyMeters: accuracyMeters,
+    isEstimated: isEstimated,
   );
 }
 
@@ -238,6 +240,143 @@ void main() {
       );
       expect(result.totalDurationSeconds, 0);
       expect(result.averageSpeedMps, 0);
+    });
+
+    test('întreruperea de semnal nu adaugă distanță în linie dreaptă', () {
+      final result = analyzeTrip(
+        [
+          point(sequence: 0, latitude: 44.0, longitude: 26.0, recordedAt: start),
+          point(
+            sequence: 1,
+            latitude: 44.0,
+            longitude: 26.01,
+            recordedAt: start.add(const Duration(minutes: 2)),
+          ),
+        ],
+        startedAt: start,
+        endedAt: start.add(const Duration(minutes: 2)),
+      );
+
+      expect(result.distanceMeters, 0);
+      expect(result.measuredDistanceMeters, 0);
+      expect(result.movingDurationSeconds, 0);
+      expect(result.stationaryDurationSeconds, 0);
+      expect(result.gaps.length, 1);
+      expect(result.gaps.single.hasEstimatedRoute, isFalse);
+      expect(result.gaps.single.directDistanceMeters, greaterThan(500));
+    });
+
+    test('ruta estimată este inclusă în distanță și în timpul de deplasare',
+        () {
+      final result = analyzeTrip(
+        [
+          point(
+            sequence: 0,
+            latitude: 44.0,
+            longitude: 26.0,
+            recordedAt: start,
+            speedMps: 10,
+          ),
+          point(
+            sequence: 1,
+            latitude: 44.0,
+            longitude: 26.0002,
+            recordedAt: start.add(const Duration(seconds: 30)),
+            speedMps: 30,
+            isEstimated: true,
+          ),
+          point(
+            sequence: 2,
+            latitude: 44.0,
+            longitude: 26.0004,
+            recordedAt: start.add(const Duration(seconds: 60)),
+            speedMps: 30,
+            isEstimated: true,
+          ),
+          point(
+            sequence: 3,
+            latitude: 44.0,
+            longitude: 26.0006,
+            recordedAt: start.add(const Duration(seconds: 90)),
+            speedMps: 12,
+          ),
+        ],
+        startedAt: start,
+        endedAt: start.add(const Duration(seconds: 90)),
+      );
+
+      expect(result.gaps.length, 1);
+      expect(result.gaps.single.hasEstimatedRoute, isTrue);
+      expect(result.measuredDistanceMeters, 0);
+      expect(result.estimatedDistanceMeters, greaterThan(0));
+      expect(result.distanceMeters, result.estimatedDistanceMeters);
+      expect(result.movingDurationSeconds, 90);
+      expect(
+        result.averageSpeedMps,
+        closeTo(result.distanceMeters / 90, 0.01),
+      );
+      // Viteza maximă rămâne din măsurători, nu din ruta estimată.
+      expect(result.maxSpeedMps, 12);
+    });
+
+    test('segmentele de hartă sunt separate la o întrerupere', () {
+      final segments = buildRouteSegments([
+        point(sequence: 0, latitude: 44.0, longitude: 26.0, recordedAt: start),
+        point(
+          sequence: 1,
+          latitude: 44.0,
+          longitude: 26.0001,
+          recordedAt: start.add(const Duration(seconds: 10)),
+        ),
+        point(
+          sequence: 2,
+          latitude: 44.0,
+          longitude: 26.0002,
+          recordedAt: start.add(const Duration(seconds: 200)),
+        ),
+        point(
+          sequence: 3,
+          latitude: 44.0,
+          longitude: 26.0003,
+          recordedAt: start.add(const Duration(seconds: 210)),
+        ),
+      ]);
+
+      expect(segments.length, 2);
+      expect(segments[0].points.length, 2);
+      expect(segments[1].points.length, 2);
+      expect(segments.every((segment) => !segment.isEstimated), isTrue);
+    });
+
+    test('segmentele estimate sunt separate pentru desenare punctată', () {
+      final segments = buildRouteSegments([
+        point(sequence: 0, latitude: 44.0, longitude: 26.0, recordedAt: start),
+        point(
+          sequence: 1,
+          latitude: 44.0,
+          longitude: 26.0002,
+          recordedAt: start.add(const Duration(seconds: 30)),
+          isEstimated: true,
+        ),
+        point(
+          sequence: 2,
+          latitude: 44.0,
+          longitude: 26.0004,
+          recordedAt: start.add(const Duration(seconds: 60)),
+          isEstimated: true,
+        ),
+        point(
+          sequence: 3,
+          latitude: 44.0,
+          longitude: 26.0006,
+          recordedAt: start.add(const Duration(seconds: 90)),
+        ),
+      ]);
+
+      expect(segments.length, 2);
+      expect(segments.first.isEstimated, isTrue);
+      expect(segments.first.points.length, 3);
+      expect(segments.last.isEstimated, isFalse);
     });
 
     test('opririle sunt separate de timpul de deplasare', () {
