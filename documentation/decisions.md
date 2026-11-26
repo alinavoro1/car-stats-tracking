@@ -56,9 +56,11 @@ reconstruită nu se adaugă distanță și nu se contorizează timp de
 deplasare sau staționare: lipsa GPS-ului nu este transformată în
 deplasare. Când întreruperea a fost reconstruită (TRIP-10), distanța
 rutei estimate este adăugată la `estimatedDistanceMeters`, iar durata
-întreruperii este considerată timp de deplasare. `distanceMeters` rămâne
-suma dintre distanța măsurată și cea estimată, iar ambele valori sunt
-disponibile separat.
+întreruperii este raportată separat. `distanceMeters` rămâne suma dintre
+distanța măsurată și cea estimată, iar ambele valori sunt disponibile
+separat. Viteza medie a porțiunii estimate este
+`estimatedDistanceMeters / estimatedGapSeconds`; ea nu se amestecă cu
+viteza medie a porțiunilor măsurate.
 
 **Durata totală** = `ended_at − started_at` (niciodată negativă).
 
@@ -70,9 +72,10 @@ acceptate este considerat în deplasare dacă:
 - distanța segmentului este ≥ 5 m (elimină zgomotul GPS).
 
 Timpul de deplasare este suma duratelor segmentelor măsurate care
-îndeplinesc condițiile, plus durata întreruperilor reconstruite.
-Întreruperile de semnal mai lungi de 60 s, rămase fără rută, nu sunt
-considerate nici deplasare, nici staționare.
+îndeplinesc condițiile. Durata întreruperilor reconstruite este raportată
+separat și nu intră în timpul măsurat. Întreruperile de semnal mai lungi
+de 60 s, rămase fără rută, nu sunt considerate nici deplasare, nici
+staționare.
 
 **Staționarea estimată** este suma segmentelor acoperite de GPS care nu
 sunt în deplasare. Lipsa datelor GPS nu este transformată în
@@ -109,9 +112,11 @@ punctele salvate local; calculul este determinist și poate fi refăcut.
 - Punctele au `is_estimated = true`, viteză și acuratețe `null`; sunt
   salvate local și trimise la backend. Nu sunt niciodată prezentate ca
   măsurători GPS.
-- Distanța rutei estimate intră în distanța totală, iar durata
-  întreruperii intră în timpul de deplasare; astfel viteza medie include
-  perioada fără semnal. Viteza maximă rămâne doar din GPS.
+- Distanța rutei estimate intră în distanța totală. Durata și viteza
+  medie ale porțiunii estimate sunt calculate separat, din capătul unde
+  semnalul s-a pierdut până la cel unde a revenit; ele nu modifică viteza
+  medie și timpul de deplasare măsurate GPS. Viteza maximă rămâne doar
+  din GPS.
 - Dacă OSRM nu are rută sau răspunde cu o eroare definitivă,
   întreruperea rămâne fără linie. Dacă eroarea este temporară (rețea,
   429, 5xx), `route_pending` rămâne setat și reconstrucția se reîncearcă
