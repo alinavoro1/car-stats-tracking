@@ -1330,6 +1330,103 @@ selectate. - Erorile de rețea sunt afișate controlat.
 
 ------------------------------------------------------------------------
 
+# EPIC 16 --- Corecturi după testarea pe dispozitiv
+
+## AUTH-11 --- Sesiune persistentă până la dezinstalare
+
+**Prioritate:** P0 · **Status:** In Progress
+
+**Descriere:** După autentificare, sesiunea trebuie să rămână validă la
+reîmprospătarea aplicației și la pierderea temporară a semnalului.
+Utilizatorul se autentifică din nou doar după dezinstalare/reinstalare
+sau după un logout explicit.
+
+**Criterii de acceptare:** - Tokenul JWT are o durată lungă,
+configurabilă, care acoperă perioada normală de utilizare. - `SECRET_KEY`
+rămâne aceeași între deploy-uri; regenerarea ei invalidează toate
+tokenurile existente. - Lipsa internetului nu șterge tokenul și nu
+afișează ecranul de login; se folosesc datele de cont cache-uite. - Un
+răspuns `401` este tratat ca sesiune expirată doar după confirmarea prin
+`/auth/me`; o eroare de rețea nu deloghează utilizatorul. - Logout
+explicit șterge tokenul; dezinstalarea șterge datele locale. - Există
+teste pentru restaurare offline, token expirat și eroare de rețea.
+
+## GPS-11 --- Actualizare live și viteză corectă
+
+**Prioritate:** P0 · **Status:** In Progress
+
+**Descriere:** Harta live se actualizează prea rar, iar viteza afișată
+uneori lipsește sau este greșită.
+
+**Criterii de acceptare:** - Colectarea folosește un interval de 2
+secunde și o distanță minimă de 5 metri, cu acuratețe
+`bestForNavigation`; consumul este documentat. - Harta urmărește
+automat ultima poziție la fiecare punct nou. - Viteza curentă este
+calculată pe o fereastră scurtă de puncte, astfel încât să fie
+disponibilă și când `Position.speed` lipsește sau este zgomotoasă. -
+Ecranul arată ora ultimei poziții GPS. - Formula vitezei maxime rămâne
+documentată și testată.
+
+## TRIP-09 --- Tratarea întreruperilor de semnal fără linii drepte
+
+**Prioritate:** P0 · **Status:** In Progress
+
+**Descriere:** Când semnalul GPS se pierde, aplicația nu trebuie să
+inventeze o linie dreaptă între punctul de pierdere și cel de revenire.
+
+**Criterii de acceptare:** - O pauză mai mare de 60 de secunde între
+două puncte acceptate este tratată ca întrerupere de semnal. - Pentru o
+întrerupere nereconstruită nu se adaugă distanță, timp de deplasare sau
+staționare. - Analiza separă distanța măsurată de cea estimată și
+expune lista întreruperilor. - Harta live și harta detaliilor nu desenează
+nicio linie peste o întrerupere nereconstruită. - Formula vitezei medii
+este documentată și testată pentru acest caz.
+
+## TRIP-10 --- Reconstrucția rutei pe intervalele fără semnal
+
+**Prioritate:** P0 · **Status:** In Progress
+
+**Descriere:** Pentru fiecare întrerupere de semnal, aplicația caută
+ruta rutieră reală (cea mai rapidă) între punctele limită și o marchează
+explicit ca estimare.
+
+**Criterii de acceptare:** - Ruta este obținută de la un serviciu de
+rutare (OSRM) și urmează drumurile, nu linia dreaptă. - Punctele
+reconstruite au timestamps interpolate, identificatori stabili și
+`is_estimated = true`; sunt salvate local și sincronizate cu backend-ul
+(migrație nouă). - Distanța estimată este inclusă în distanța totală,
+iar viteza medie include durata întreruperii reconstruite. - Viteza
+maximă rămâne calculată doar din măsurători GPS. - Dacă rutarea nu este
+disponibilă, întreruperea rămâne un gol fără linie inventată. -
+Întreruperile mai lungi de 6 ore sau fără rută posibilă sunt lăsate
+necompletate. - Datele trimise către serviciul de rutare și limita de
+utilizare sunt documentate.
+
+## UI-10 --- Afișarea segmentelor estimate
+
+**Prioritate:** P1 · **Status:** In Progress
+
+**Criterii de acceptare:** - Segmentele măsurate sunt desenate continuu;
+cele estimate sunt desenate punctat, cu culoare distinctă. - Între
+segmentele separate de o întrerupere nereconstruită nu apare nicio
+linie. - Detaliile afișează câți kilometri sunt estimați și explică
+motivul. - Aceeași afișare se aplică și călătoriilor deschise din pagina
+de admin.
+
+## OFF-09 --- Reîncercarea reconstrucției după revenirea internetului
+
+**Prioritate:** P0 · **Status:** In Progress
+
+**Criterii de acceptare:** - Starea „rută în așteptare” este persistată
+local și supraviețuiește închiderii aplicației. - Reconstrucția este
+reîncercată când revine internetul și la pornirea aplicației. - După
+succes, statisticile călătoriei sunt actualizate și călătoria este
+resincronizată fără duplicate. - Două încercări simultane nu inserează
+puncte duplicate. - Erorile definitive (fără rută) nu produc bucle de
+reîncercare.
+
+------------------------------------------------------------------------
+
 # Ordinea recomandată de implementare
 
 1.  SET-01 până la SET-07 --- setup.
@@ -1347,7 +1444,8 @@ selectate. - Erorile de rețea sunt afișate controlat.
 12. UI-09 --- rafinarea vizuală, după ce fluxurile sunt stabile.
 13. TEST-01 până la TEST-11 --- verificări complete.
 14. SEC și DEP --- pregătire pentru lansare.
-15. Epic-urile opționale numai după confirmarea beneficiarului.
+15. EPIC 16 --- corecturile apărute la testarea pe dispozitiv.
+16. Epic-urile opționale numai după confirmarea beneficiarului.
 
 **Notă despre ordine:** Unele tichete pot fi realizate în paralel după
 stabilirea contractelor dintre componente, dar GPS Proof of Concept
