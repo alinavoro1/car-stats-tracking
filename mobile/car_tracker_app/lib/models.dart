@@ -99,6 +99,7 @@ class Trip {
     required double maxSpeedMps,
     required int movingDurationSeconds,
     required int totalDurationSeconds,
+    bool? routePending,
   }) {
     return Trip(
       id: id,
@@ -106,6 +107,31 @@ class Trip {
       ownerEmail: ownerEmail,
       endedAt: endedAt,
       status: TripStatus.completed,
+      distanceMeters: distanceMeters,
+      averageSpeedMps: averageSpeedMps,
+      maxSpeedMps: maxSpeedMps,
+      movingDurationSeconds: movingDurationSeconds,
+      totalDurationSeconds: totalDurationSeconds,
+      syncState: SyncState.pending,
+      routePending: routePending ?? this.routePending,
+    );
+  }
+
+  /// TRIP-10: statisticile sunt recalculate după adăugarea rutei estimate.
+  Trip withReconstructedStats({
+    required double distanceMeters,
+    required double averageSpeedMps,
+    required double maxSpeedMps,
+    required int movingDurationSeconds,
+    required int totalDurationSeconds,
+    required bool routePending,
+  }) {
+    return Trip(
+      id: id,
+      startedAt: startedAt,
+      ownerEmail: ownerEmail,
+      endedAt: endedAt,
+      status: status,
       distanceMeters: distanceMeters,
       averageSpeedMps: averageSpeedMps,
       maxSpeedMps: maxSpeedMps,

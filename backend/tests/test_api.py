@@ -130,6 +130,18 @@ def test_batch_is_saved_and_retry_does_not_duplicate(client):
     assert [point["sequence_number"] for point in stored] == [0, 1, 2]
 
 
+def test_estimated_points_are_marked(client):
+    trip = create_trip(client)
+    response = client.post(
+        f"/api/v1/trips/{trip['id']}/points/batch",
+        json={"points": [point_payload(0, is_estimated=True)]},
+    )
+
+    assert response.status_code == 200
+    stored = client.get(f"/api/v1/trips/{trip['id']}/points").json()
+    assert stored[0]["is_estimated"] is True
+
+
 def test_batch_size_is_limited(client):
     trip = create_trip(client)
     too_many = [point_payload(i) for i in range(501)]
@@ -158,6 +170,22 @@ def test_complete_trip_is_idempotent(client):
     assert second.status_code == 200
     assert second.json()["distance_meters"] == 5000.0
     assert second.json()["ended_at"] is not None
+
+
+def test_completion_can_refresh_stats_after_route_reconstruction(client):
+    started_at = now() - timedelta(minutes=10)
+    trip = create_trip(client, started_at)
+    payload = completion_payload(started_at)
+    client.post(f"/api/v1/trips/{trip['id']}/complete", json=payload)
+
+    updated = dict(payload)
+    updated["distance_meters"] = 5400.0
+    updated["average_speed_mps"] = 13.5
+    response = client.post(f"/api/v1/trips/{trip['id']}/complete", json=updated)
+
+    assert response.status_code == 200
+    assert response.json()["distance_meters"] == 5400.0
+    assert response.json()["average_speed_mps"] == 13.5
 
 
 def test_completion_before_start_is_rejected(client):

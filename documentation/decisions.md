@@ -97,6 +97,31 @@ poziții primite.
 Statisticile se calculează o singură dată, la oprirea călătoriei, din
 punctele salvate local; calculul este determinist și poate fi refăcut.
 
+## 2.1 Reconstrucția rutei pe întreruperi de semnal (TRIP-10)
+
+- Pentru fiecare întrerupere de semnal de maximum 6 ore, cu capetele la
+  cel puțin 30 m distanță, aplicația cere ruta rutieră către serviciul
+  public OSRM (`https://router.project-osrm.org`, configurabil prin
+  `--dart-define=OSRM_BASE_URL=...`), profilul `driving`.
+- Ruta este eșantionată aproximativ la fiecare 100 m (maximum 400 de
+  puncte pe întrerupere). Timestamps sunt interpolate uniform între
+  punctele limită, iar secvențele continuă după ultimul punct existent.
+- Punctele au `is_estimated = true`, viteză și acuratețe `null`; sunt
+  salvate local și trimise la backend. Nu sunt niciodată prezentate ca
+  măsurători GPS.
+- Distanța rutei estimate intră în distanța totală, iar durata
+  întreruperii intră în timpul de deplasare; astfel viteza medie include
+  perioada fără semnal. Viteza maximă rămâne doar din GPS.
+- Dacă OSRM nu are rută sau răspunde cu o eroare definitivă,
+  întreruperea rămâne fără linie. Dacă eroarea este temporară (rețea,
+  429, 5xx), `route_pending` rămâne setat și reconstrucția se reîncearcă
+  când revine internetul.
+- Confidențialitate: coordonatele capetelor de întrerupere sunt trimise
+  către serviciul public OSRM. Pentru un deployment propriu, setați
+  `OSRM_BASE_URL` către un server OSRM intern. Serviciul public este
+  destinat utilizării reduse; aplicația face maximum 10 cereri per run și
+  păstrează rezultatul local.
+
 ## 3. Colectarea GPS
 
 - `geolocator`, `LocationAccuracy.bestForNavigation`, interval de 2
@@ -218,8 +243,8 @@ Toate rutele sunt sub `/api/v1`:
 | GET | `/trips` | doar călătoriile utilizatorului curent |
 | GET | `/trips/{id}` | metadate și statistici (doar proprietarul) |
 | GET | `/trips/{id}/points` | punctele (doar proprietarul) |
-| POST | `/trips/{id}/points/batch` | 1..500 puncte, idempotent |
-| POST | `/trips/{id}/complete` | finalizare idempotentă |
+| POST | `/trips/{id}/points/batch` | 1..500 puncte, idempotent, cu `is_estimated` |
+| POST | `/trips/{id}/complete` | finalizare idempotentă; permite actualizarea statisticilor după reconstrucție |
 | DELETE | `/trips/{id}` | ștergere cu punctele asociate |
 | GET | `/admin/trips` | toate călătoriile, doar pentru `admin` |
 | GET | `/admin/trips/{id}/points` | punctele oricărei călătorii, doar `admin` |

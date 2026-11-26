@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:uuid/uuid.dart';
 
@@ -10,6 +12,7 @@ import 'api_client.dart';
 import 'database.dart';
 import 'location_service.dart';
 import 'models.dart';
+import 'route_reconstruction.dart';
 import 'trip_stats.dart';
 
 class TripStartError {
@@ -31,7 +34,9 @@ class TripController extends ChangeNotifier {
     required this.api,
     required this.ownerEmail,
     LocationService? locationService,
-  }) : locationService = locationService ?? LocationService() {
+    RouteReconstructionService? routeService,
+  })  : locationService = locationService ?? LocationService(),
+        routeService = routeService ?? RouteReconstructionService() {
     _connectivitySubscription =
         Connectivity().onConnectivityChanged.listen((results) {
       final online = results.any((result) => result != ConnectivityResult.none);
@@ -45,6 +50,7 @@ class TripController extends ChangeNotifier {
   final ApiClient api;
   final String ownerEmail;
   final LocationService locationService;
+  final RouteReconstructionService routeService;
 
   final _uuid = const Uuid();
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
@@ -62,6 +68,7 @@ class TripController extends ChangeNotifier {
   bool _starting = false;
   bool _finishing = false;
   bool _syncAllInProgress = false;
+  bool _reconstructing = false;
   bool _disposed = false;
   final Set<String> _syncingTripIds = {};
 
@@ -299,6 +306,7 @@ class TripController extends ChangeNotifier {
         maxSpeedMps: analysis.maxSpeedMps,
         movingDurationSeconds: analysis.movingDurationSeconds,
         totalDurationSeconds: analysis.totalDurationSeconds,
+        routePending: analysis.gaps.any(_isReconstructableGap),
       );
       await db.updateTrip(completed);
 
@@ -308,11 +316,131 @@ class TripController extends ChangeNotifier {
       _gpsError = null;
       _notify();
       await refreshHistory();
-      unawaited(syncTrip(completed));
+      unawaited(_reconstructAndSync(completed));
       return null;
     } finally {
       _finishing = false;
     }
+  }
+
+  bool _isReconstructableGap(TripGap gap) {
+    return gap.durationSeconds > maxSegmentGapSeconds &&
+        gap.durationSeconds <= maxReconstructableGapSeconds &&
+        gap.directDistanceMeters >= minReconstructableGapMeters;
+  }
+
+  Future<void> _reconstructAndSync(Trip trip) async {
+    final updated = await _reconstructTripGaps(trip);
+    await _syncTrip(updated ?? trip);
+  }
+
+  /// Înlocuiește golurile de semnal cu ruta rutieră reală. Eșecurile de
+  /// rețea lasă `routePending = true` pentru o reîncercare ulterioară;
+  /// lipsa unei rute nu blochează sincronizarea măsurătorilor.
+  Future<Trip?> _reconstructTripGaps(Trip trip) async {
+    if (_reconstructing) {
+      return null;
+    }
+    _reconstructing = true;
+    try {
+      final points = await db.getPoints(trip.id);
+      final analysis = analyzeTrip(
+        points,
+        startedAt: trip.startedAt,
+        endedAt: trip.endedAt,
+      );
+      final pendingGaps = analysis.gaps
+          .where(
+            (gap) => !gap.hasEstimatedRoute && _isReconstructableGap(gap),
+          )
+          .toList(growable: false);
+
+      if (pendingGaps.isEmpty) {
+        if (!trip.routePending) {
+          return null;
+        }
+        return await _storeReconstructedTrip(
+          trip,
+          analysis,
+          routePending: false,
+        );
+      }
+
+      final gapsToTry = pendingGaps
+          .take(maxGapsPerReconstructionRun)
+          .toList(growable: false);
+      var nextSequence = points.isEmpty
+          ? 0
+          : points
+                  .map((point) => point.sequenceNumber)
+                  .reduce(math.max) +
+              1;
+      var inserted = false;
+      var retryableFailure = false;
+
+      for (final gap in gapsToTry) {
+        try {
+          final path = await routeService.fetchRoute(
+            from: LatLng(gap.from.latitude, gap.from.longitude),
+            to: LatLng(gap.to.latitude, gap.to.longitude),
+          );
+          final estimated = buildEstimatedPoints(
+            tripId: trip.id,
+            gap: gap,
+            path: path,
+            startSequence: nextSequence,
+          );
+          if (estimated.isEmpty) {
+            continue;
+          }
+          await db.insertPoints(estimated);
+          nextSequence += estimated.length;
+          inserted = true;
+        } on RouteReconstructionException catch (error) {
+          if (error.retryable) {
+            retryableFailure = true;
+          }
+        } catch (_) {
+          retryableFailure = true;
+        }
+      }
+
+      final refreshedPoints = inserted ? await db.getPoints(trip.id) : points;
+      final refreshed = analyzeTrip(
+        refreshedPoints,
+        startedAt: trip.startedAt,
+        endedAt: trip.endedAt,
+      );
+      final keepPending =
+          retryableFailure || pendingGaps.length > gapsToTry.length;
+
+      return await _storeReconstructedTrip(
+        trip,
+        refreshed,
+        routePending: keepPending,
+      );
+    } finally {
+      _reconstructing = false;
+    }
+  }
+
+  Future<Trip> _storeReconstructedTrip(
+    Trip trip,
+    AnalysisResult analysis, {
+    required bool routePending,
+  }) async {
+    final updated = trip.withReconstructedStats(
+      distanceMeters: analysis.distanceMeters,
+      averageSpeedMps: analysis.averageSpeedMps,
+      maxSpeedMps: analysis.maxSpeedMps,
+      movingDurationSeconds: analysis.movingDurationSeconds,
+      totalDurationSeconds: analysis.totalDurationSeconds,
+      routePending: routePending,
+    );
+    await db.updateTrip(updated);
+    _replaceHistoryTrip(updated);
+    _notify();
+    return updated;
   }
 
   Future<String?> cancelTrip() async {

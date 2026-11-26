@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     Float,
@@ -110,5 +111,9 @@ class GPSPoint(Base):
     altitude_meters: Mapped[float | None] = mapped_column(Float)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     sequence_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    # TRIP-10: punctul provine din rutarea OSRM, nu dintr-o măsurătoare GPS.
+    is_estimated: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
 
     trip: Mapped[Trip] = relationship(back_populates="points")
