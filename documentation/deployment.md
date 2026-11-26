@@ -68,8 +68,9 @@ Migrațiile Alembic rulează automat la pornirea containerului.
 - Hosting: Railway, plan trial. Nu este un mediu de producție și poate
   fi oprit după testare.
 - Actualizat la 2026-11-26 cu corecturile EPIC 16: sesiune lungă,
-  `is_estimated` în API și APK-ul nou (55 032 541 bytes, SHA-256
-  `457cb76217286bda1d9281266a72eaeeec05dbe9c34de686f47bb750eeaaa470`).
+  `is_estimated` în API, viteza medie măsurată separată de porțiunea
+  estimată și APK-ul nou (55 032 541 bytes, SHA-256
+  `4b4fd9c2d302f1312caa004103a67c7587e46010153672c91cfa4ff7f18e43b3`).
   `/download`, `/api/v1/health` și `/openapi.json` au fost verificate.
 
 ## Actualizarea instanței după EPIC 16
