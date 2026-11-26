@@ -293,8 +293,9 @@ Documentația este generată automat la `/docs`.
 - Backend: 55 teste trec pe SQLite, inclusiv înregistrare, login,
   roluri, izolare între utilizatori, token expirat, puncte estimate și
   actualizarea statisticilor după reconstrucție. Migrația 0003 a rulat
-  cu succes pe PostgreSQL-ul local; pe instanța din cloud rulează la
-  următorul deploy.
+  cu succes pe PostgreSQL-ul local și, la deploy-ul din 2026-11-26, pe
+  PostgreSQL-ul din cloud; serviciul a pornit cu `is_estimated` în
+  schema OpenAPI.
 - Mobil: `flutter analyze` fără probleme; 50 teste unitare trec,
   inclusiv pentru întreruperi de semnal, rută estimată, viteză curentă
   și persistența sesiunii.
