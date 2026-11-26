@@ -30,6 +30,11 @@ String formatClock(Duration duration) {
       '${_two(safe.inSeconds.remainder(60))}';
 }
 
+String formatTimeOfDay(DateTime value) {
+  final local = value.toLocal();
+  return '${_two(local.hour)}:${_two(local.minute)}:${_two(local.second)}';
+}
+
 String formatDateTime(DateTime value) {
   final local = value.toLocal();
   return '${_two(local.day)}.${_two(local.month)}.${local.year} '

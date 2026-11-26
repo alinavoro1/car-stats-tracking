@@ -116,7 +116,6 @@ class _ActiveTripScreenState extends State<ActiveTripScreen> {
         final analysis = widget.controller.liveAnalysis;
         final validPoints = analysis?.validPoints ?? const [];
         final lastPoint = validPoints.isEmpty ? null : validPoints.last;
-        final speed = lastPoint?.speedMps;
         final active = widget.controller.isTracking;
 
         return Scaffold(
@@ -269,9 +268,9 @@ class _ActiveTripScreenState extends State<ActiveTripScreen> {
                               Expanded(
                                 child: _LiveValue(
                                   label: 'Viteză curentă',
-                                  value: speed == null
-                                      ? '—'
-                                      : formatSpeed(speed),
+                                  value: formatSpeed(
+                                    analysis?.currentSpeedMps ?? 0,
+                                  ),
                                 ),
                               ),
                             ],
@@ -301,6 +300,16 @@ class _ActiveTripScreenState extends State<ActiveTripScreen> {
                           ),
                         ],
                       ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    lastPoint == null
+                        ? 'Se așteaptă prima poziție GPS...'
+                        : 'Ultima poziție GPS: ${formatTimeOfDay(lastPoint.recordedAt)}',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 20),

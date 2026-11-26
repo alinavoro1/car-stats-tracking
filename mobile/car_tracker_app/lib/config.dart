@@ -9,9 +9,11 @@ class AppConfig {
     defaultValue: 'http://10.0.2.2:8000/api/v1',
   );
 
-  /// GPS-06: actualizare la cel mult 5 secunde sau 10 metri.
-  static const Duration locationInterval = Duration(seconds: 5);
-  static const int locationDistanceFilterMeters = 10;
+  /// GPS-11: actualizare la cel mult 2 secunde sau 5 metri, ca harta live
+  /// să reflecte poziția reală. Consumul de baterie crește față de 5 s/10 m;
+  /// valorile sunt documentate în documentation/decisions.md.
+  static const Duration locationInterval = Duration(seconds: 2);
+  static const int locationDistanceFilterMeters = 5;
 
   /// Punctele se trimit în loturi (CLAUDE.md, secțiunea 4).
   static const int syncBatchSize = 200;
