@@ -145,6 +145,7 @@ def add_points_batch(
             altitude_meters=point.altitude_meters,
             recorded_at=point.recorded_at,
             sequence_number=point.sequence_number,
+            is_estimated=point.is_estimated,
         )
         for point in payload.points
         if str(point.id) not in existing_ids
@@ -182,10 +183,8 @@ def complete_trip(
             status.HTTP_409_CONFLICT,
             "Călătoria a fost anulată.",
         )
-    # Finalizarea repetată (retry) este acceptată fără să suprascrie datele.
-    if trip.status == "completed":
-        return trip
-
+    # Finalizarea repetată este idempotentă. Dacă ruta a fost reconstruită
+    # după prima finalizare, statisticile actualizate pot fi retrimise.
     if payload.ended_at < as_utc(trip.started_at):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,

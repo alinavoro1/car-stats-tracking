@@ -75,6 +75,7 @@ class GPSPointIn(BaseModel):
     altitude_meters: float | None = None
     recorded_at: datetime
     sequence_number: int = Field(ge=0)
+    is_estimated: bool = False
 
     _validate_recorded_at = field_validator("recorded_at")(to_utc)
 
@@ -94,6 +95,7 @@ class GPSPointOut(BaseModel):
     altitude_meters: float | None
     recorded_at: datetime
     sequence_number: int
+    is_estimated: bool
 
 
 class TripOut(BaseModel):

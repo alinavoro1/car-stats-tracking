@@ -17,4 +17,12 @@ class AppConfig {
 
   /// Punctele se trimit în loturi (CLAUDE.md, secțiunea 4).
   static const int syncBatchSize = 200;
+
+  /// TRIP-10: serviciul de rutare pentru intervalele fără semnal.
+  /// Poate fi înlocuit la build cu `--dart-define=OSRM_BASE_URL=...`.
+  static const String osrmBaseUrl = String.fromEnvironment(
+    'OSRM_BASE_URL',
+    defaultValue: 'https://router.project-osrm.org',
+  );
+  static const Duration routeRequestTimeout = Duration(seconds: 8);
 }

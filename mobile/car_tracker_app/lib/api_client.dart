@@ -242,6 +242,7 @@ class ApiClient {
       'altitude_meters': point.altitudeMeters,
       'recorded_at': point.recordedAt.toUtc().toIso8601String(),
       'sequence_number': point.sequenceNumber,
+      'is_estimated': point.isEstimated,
     };
   }
 
