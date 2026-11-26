@@ -170,6 +170,55 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                   );
                 },
               ),
+              if (analysis.estimatedDistanceMeters > 0 ||
+                  analysis.unresolvedGapCount > 0) ...[
+                const SizedBox(height: 16),
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.alt_route,
+                              size: 20,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Semnal GPS întrerupt',
+                              style: theme.textTheme.titleSmall,
+                            ),
+                          ],
+                        ),
+                        if (analysis.estimatedDistanceMeters > 0) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            '${formatDistance(analysis.estimatedDistanceMeters)} '
+                            'din traseu sunt estimați cu ruta rutieră '
+                            'reală (OSRM), pentru perioada fără semnal.',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                        if (analysis.unresolvedGapCount > 0) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            '${analysis.unresolvedGapCount} '
+                            'întreruperi nu au putut fi reconstruite. '
+                            'Traseul nu este desenat peste ele.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.error,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               Text('Traseu', style: theme.textTheme.titleMedium),
               const SizedBox(height: 8),
@@ -186,12 +235,13 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                 )
               else
                 _TripMap(points: points),
+              if (analysis.estimatedDistanceMeters > 0) ...[
+                const SizedBox(height: 8),
+                const _RouteLegend(),
+              ],
               const SizedBox(height: 12),
-              Text(
-                '${points.length} puncte GPS valide din ${data.points.length} '
-                'colectate.',
-                style: theme.textTheme.bodySmall,
-              ),
+              Text(_pointsSummary(points, data.points.length),
+                  style: theme.textTheme.bodySmall),
               const SizedBox(height: 4),
               Text(
                 'Viteza medie este calculată ca distanța parcursă împărțită '
@@ -211,6 +261,58 @@ class _DetailsData {
 
   final List<GpsPoint> points;
   final AnalysisResult analysis;
+}
+
+String _pointsSummary(List<GpsPoint> validPoints, int storedCount) {
+  final estimated = validPoints.where((point) => point.isEstimated).length;
+  final measured = validPoints.length - estimated;
+  if (estimated == 0) {
+    return '${validPoints.length} puncte GPS valide din $storedCount salvate.';
+  }
+  return '$measured puncte GPS măsurate, $estimated puncte estimate, '
+      'din $storedCount salvate.';
+}
+
+class _RouteLegend extends StatelessWidget {
+  const _RouteLegend();
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodySmall;
+    return Wrap(
+      spacing: 18,
+      runSpacing: 6,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 24,
+              height: 4,
+              color: Colors.blue.shade700,
+            ),
+            const SizedBox(width: 6),
+            Text('Măsurat', style: style),
+          ],
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var index = 0; index < 3; index++) ...[
+              if (index > 0) const SizedBox(width: 3),
+              Container(
+                width: 6,
+                height: 4,
+                color: const Color(0xFFEF6C00),
+              ),
+            ],
+            const SizedBox(width: 6),
+            Text('Estimat (OSRM)', style: style),
+          ],
+        ),
+      ],
+    );
+  }
 }
 
 class _TripMap extends StatelessWidget {
