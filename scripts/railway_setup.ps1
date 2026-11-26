@@ -54,28 +54,34 @@ Write-Host "Setez variabilele aplicatiei..."
 # regeneram, toate tokenurile existente devin invalide si utilizatorii
 # sunt delogati. O generam doar cand lipseste.
 $secretExists = $false
+$variablesReadable = $false
 $rawVariables = & $railwayExe variables --project $ProjectId --environment $Environment --service $Service --json 2>$null
 if ($rawVariables) {
     try {
-        $parsedVariables = $rawVariables | ConvertFrom-Json
+        $parsedVariables = ($rawVariables -join "`n") | ConvertFrom-Json
+        $variablesReadable = $true
         if ($parsedVariables.PSObject.Properties.Name -contains "SECRET_KEY") {
             $secretValue = "$($parsedVariables.SECRET_KEY)".Trim()
             $secretExists = $secretValue.Length -gt 0
         }
     }
     catch {
-        # Raspunsul nu a putut fi interpretat; verificam dupa deploy.
+        # Raspunsul nu a putut fi interpretat.
     }
 }
 
 if ($secretExists) {
     Write-Host "SECRET_KEY exista deja; il pastrez neschimbat."
 }
-else {
+elseif ($variablesReadable) {
     Write-Host "Generez SECRET_KEY o singura data..."
     python -c "import secrets; print(secrets.token_urlsafe(48))" |
         & $railwayExe variable set SECRET_KEY --stdin -p $ProjectId -e $Environment -s $Service --skip-deploys 2>$null |
         Out-Host
+}
+else {
+    Write-Host "Nu am putut citi variabilele Railway; SECRET_KEY nu a fost modificat."
+    Write-Host "Verificati manual ca SECRET_KEY exista inainte de deploy."
 }
 
 Write-Host "Verific domeniul public..."
