@@ -69,8 +69,8 @@ Migrațiile Alembic rulează automat la pornirea containerului.
   fi oprit după testare.
 - Actualizat la 2026-11-26 cu corecturile EPIC 16: sesiune lungă,
   `is_estimated` în API, viteza medie măsurată separată de porțiunea
-  estimată și APK-ul nou (55 032 541 bytes, SHA-256
-  `4b4fd9c2d302f1312caa004103a67c7587e46010153672c91cfa4ff7f18e43b3`).
+  estimată, iconița nouă și APK-ul actual (55 228 733 bytes, SHA-256
+  `be23d85680d89fd8f8f4abab0859e8ebefd7f1ad4a963214c8abdc69eb636cf8`).
   `/download`, `/api/v1/health` și `/openapi.json` au fost verificate.
 
 ## Actualizarea instanței după EPIC 16
