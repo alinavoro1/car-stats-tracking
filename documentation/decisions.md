@@ -46,8 +46,19 @@ calcule, sincronizare) și limitele cunoscute.
 | Durată | secunde | h/m/s |
 
 **Distanța** este suma distanțelor Haversine dintre punctele GPS
-acceptate consecutive. Formula folosește raza medie a Pământului
-(6 371 000 m). Două coordonate identice au distanță zero.
+acceptate consecutive, cu excepția întreruperilor de semnal mai lungi de
+60 s. Formula folosește raza medie a Pământului (6 371 000 m). Două
+coordonate identice au distanță zero.
+
+**Întreruperile de semnal** (TRIP-09) sunt perioadele mai lungi de 60 s
+dintre două puncte măsurate consecutive. Pentru o întrerupere fără rută
+reconstruită nu se adaugă distanță și nu se contorizează timp de
+deplasare sau staționare: lipsa GPS-ului nu este transformată în
+deplasare. Când întreruperea a fost reconstruită (TRIP-10), distanța
+rutei estimate este adăugată la `estimatedDistanceMeters`, iar durata
+întreruperii este considerată timp de deplasare. `distanceMeters` rămâne
+suma dintre distanța măsurată și cea estimată, iar ambele valori sunt
+disponibile separat.
 
 **Durata totală** = `ended_at − started_at` (niciodată negativă).
 
@@ -58,8 +69,9 @@ acceptate este considerat în deplasare dacă:
 - viteza implicită (`distanță / timp`) este ≥ 1 m/s (~3.6 km/h);
 - distanța segmentului este ≥ 5 m (elimină zgomotul GPS).
 
-Timpul de deplasare este suma duratelor segmentelor care îndeplinesc
-condițiile. Întreruperile de semnal mai lungi de 60 s nu sunt
+Timpul de deplasare este suma duratelor segmentelor măsurate care
+îndeplinesc condițiile, plus durata întreruperilor reconstruite.
+Întreruperile de semnal mai lungi de 60 s, rămase fără rută, nu sunt
 considerate nici deplasare, nici staționare.
 
 **Staționarea estimată** este suma segmentelor acoperite de GPS care nu
@@ -148,7 +160,7 @@ id TEXT PK, started_at TEXT (UTC ISO-8601), owner_email TEXT,
 ended_at TEXT NULL, status TEXT, distance_meters REAL,
 average_speed_mps REAL, max_speed_mps REAL,
 moving_duration_seconds INTEGER, total_duration_seconds INTEGER,
-sync_state TEXT, sync_error TEXT
+sync_state TEXT, sync_error TEXT, route_pending INTEGER
 ```
 
 Interogările locale filtrează după `owner_email`, astfel încât mai multe
@@ -161,8 +173,13 @@ id TEXT PK, trip_id TEXT FK -> trips(id) ON DELETE CASCADE,
 latitude REAL, longitude REAL, speed_mps REAL NULL,
 accuracy_meters REAL NULL, altitude_meters REAL NULL,
 recorded_at TEXT (UTC ISO-8601), sequence_number INTEGER,
-is_valid INTEGER, UNIQUE(trip_id, sequence_number)
+is_valid INTEGER, is_estimated INTEGER,
+UNIQUE(trip_id, sequence_number)
 ```
+
+Schema locală este la versiunea 3; migrarea de la versiunea 2 adaugă
+`trips.route_pending` și `points.is_estimated`. Punctele sunt citite în
+ordine cronologică, apoi după secvență.
 
 Datele persistă după închiderea aplicației. O călătorie activă este
 recuperată la pornire (TRIP-04, TRIP-06).
@@ -225,6 +242,10 @@ Documentația este generată automat la `/docs`.
   valide, poziția curentă, markerul de start și un buton de centrare.
   Harta se actualizează doar când sosesc puncte noi; cronometrul are
   propriul ciclu de reconstrucție.
+- Traseul este împărțit în segmente. Nu se desenează nicio linie peste
+  o întrerupere de semnal nereconstruită. Segmentele estimate sunt
+  desenate punctat, cu portocaliu, față de segmentele măsurate, care
+  rămân continue.
 - În detaliile unei călătorii finalizate, startul și sosirea sunt
   marcate distinct, folosind primul și ultimul punct valid.
 - Ecranul Cont afișează starea permisiunilor de locație și notificări

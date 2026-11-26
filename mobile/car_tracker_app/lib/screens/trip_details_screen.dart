@@ -223,6 +223,7 @@ class _TripMap extends StatelessWidget {
     final coordinates = points
         .map((point) => LatLng(point.latitude, point.longitude))
         .toList(growable: false);
+    final segments = buildRouteSegments(points);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
@@ -244,15 +245,29 @@ class _TripMap extends StatelessWidget {
               urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
               userAgentPackageName: 'com.example.car_tracker_app',
             ),
-            if (coordinates.length >= 2)
+            if (segments.isNotEmpty)
               PolylineLayer(
-                polylines: [
-                  Polyline(
-                    points: coordinates,
-                    strokeWidth: 4,
-                    color: Colors.blue.shade700,
-                  ),
-                ],
+                polylines: segments
+                    .map(
+                      (segment) => Polyline(
+                        points: segment.points
+                            .map(
+                              (point) => LatLng(
+                                point.latitude,
+                                point.longitude,
+                              ),
+                            )
+                            .toList(growable: false),
+                        strokeWidth: 4,
+                        color: segment.isEstimated
+                            ? const Color(0xFFEF6C00)
+                            : Colors.blue.shade700,
+                        pattern: segment.isEstimated
+                            ? StrokePattern.dashed(segments: const [10, 6])
+                            : const StrokePattern.solid(),
+                      ),
+                    )
+                    .toList(growable: false),
               ),
             MarkerLayer(
               markers: [

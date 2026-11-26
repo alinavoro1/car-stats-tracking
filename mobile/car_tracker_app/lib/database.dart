@@ -14,7 +14,7 @@ class AppDatabase {
         path ?? p.join(await getDatabasesPath(), 'car_tracker.db');
     final db = await openDatabase(
       databasePath,
-      version: 2,
+      version: 3,
       onConfigure: (database) async {
         await database.execute('PRAGMA foreign_keys = ON');
       },
@@ -38,7 +38,8 @@ class AppDatabase {
         moving_duration_seconds INTEGER NOT NULL DEFAULT 0,
         total_duration_seconds INTEGER NOT NULL DEFAULT 0,
         sync_state TEXT NOT NULL DEFAULT 'pending',
-        sync_error TEXT
+        sync_error TEXT,
+        route_pending INTEGER NOT NULL DEFAULT 0
       )
     ''');
     await db.execute('''
@@ -53,6 +54,7 @@ class AppDatabase {
         recorded_at TEXT NOT NULL,
         sequence_number INTEGER NOT NULL,
         is_valid INTEGER NOT NULL DEFAULT 1,
+        is_estimated INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY (trip_id) REFERENCES trips(id) ON DELETE CASCADE,
         UNIQUE (trip_id, sequence_number)
       )
@@ -71,6 +73,16 @@ class AppDatabase {
         "ALTER TABLE trips ADD COLUMN owner_email TEXT NOT NULL DEFAULT ''",
       );
       await db.execute('CREATE INDEX idx_trips_owner ON trips(owner_email)');
+    }
+    if (oldVersion < 3) {
+      await db.execute(
+        'ALTER TABLE trips ADD COLUMN route_pending '
+        'INTEGER NOT NULL DEFAULT 0',
+      );
+      await db.execute(
+        'ALTER TABLE points ADD COLUMN is_estimated '
+        'INTEGER NOT NULL DEFAULT 0',
+      );
     }
   }
 
@@ -158,12 +170,35 @@ class AppDatabase {
     await _db.insert('points', point.toMap());
   }
 
+  Future<void> insertPoints(List<GpsPoint> points) async {
+    if (points.isEmpty) {
+      return;
+    }
+    await _db.transaction((txn) async {
+      final batch = txn.batch();
+      for (final point in points) {
+        batch.insert('points', point.toMap());
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
+  Future<List<Trip>> getTripsPendingRoute(String ownerEmail) async {
+    final rows = await _db.query(
+      'trips',
+      where: 'route_pending = 1 AND owner_email = ?',
+      whereArgs: [ownerEmail],
+      orderBy: 'started_at DESC',
+    );
+    return rows.map(Trip.fromMap).toList();
+  }
+
   Future<List<GpsPoint>> getPoints(String tripId) async {
     final rows = await _db.query(
       'points',
       where: 'trip_id = ?',
       whereArgs: [tripId],
-      orderBy: 'sequence_number ASC',
+      orderBy: 'recorded_at ASC, sequence_number ASC',
     );
     return rows.map(GpsPoint.fromMap).toList();
   }

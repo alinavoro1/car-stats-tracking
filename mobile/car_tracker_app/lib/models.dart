@@ -72,6 +72,7 @@ class Trip {
     this.totalDurationSeconds = 0,
     this.syncState = SyncState.pending,
     this.syncError,
+    this.routePending = false,
   });
 
   final String id;
@@ -86,6 +87,10 @@ class Trip {
   final int totalDurationSeconds;
   final SyncState syncState;
   final String? syncError;
+
+  /// OFF-09: există întreruperi de semnal pentru care ruta estimată
+  /// trebuie încă obținută când revine internetul.
+  final bool routePending;
 
   Trip complete({
     required DateTime endedAt,
@@ -107,6 +112,7 @@ class Trip {
       movingDurationSeconds: movingDurationSeconds,
       totalDurationSeconds: totalDurationSeconds,
       syncState: SyncState.pending,
+      routePending: routePending,
     );
   }
 
@@ -124,6 +130,7 @@ class Trip {
       totalDurationSeconds: totalDurationSeconds,
       syncState: syncState,
       syncError: syncError,
+      routePending: routePending,
     );
   }
 
@@ -141,6 +148,7 @@ class Trip {
       totalDurationSeconds: totalDurationSeconds,
       syncState: state,
       syncError: error,
+      routePending: routePending,
     );
   }
 
@@ -162,6 +170,7 @@ class Trip {
           (map['total_duration_seconds'] as num).toInt(),
       syncState: SyncState.fromDb(map['sync_state'] as String),
       syncError: map['sync_error'] as String?,
+      routePending: (map['route_pending'] as int? ?? 0) == 1,
     );
   }
 
@@ -199,6 +208,7 @@ class Trip {
       'total_duration_seconds': totalDurationSeconds,
       'sync_state': syncState.name,
       'sync_error': syncError,
+      'route_pending': routePending ? 1 : 0,
     };
   }
 }
@@ -216,6 +226,7 @@ class GpsPoint {
     this.accuracyMeters,
     this.altitudeMeters,
     this.isValid = true,
+    this.isEstimated = false,
   });
 
   final String id;
@@ -228,6 +239,9 @@ class GpsPoint {
   final DateTime recordedAt;
   final int sequenceNumber;
   final bool isValid;
+
+  /// TRIP-10: punctul provine din ruta estimată, nu dintr-o măsurătoare GPS.
+  final bool isEstimated;
 
   /// Punct venit din API-ul de administrare.
   factory GpsPoint.fromApi(
@@ -244,6 +258,7 @@ class GpsPoint {
       altitudeMeters: (json['altitude_meters'] as num?)?.toDouble(),
       recordedAt: DateTime.parse(json['recorded_at'] as String).toUtc(),
       sequenceNumber: (json['sequence_number'] as num).toInt(),
+      isEstimated: (json['is_estimated'] as bool?) ?? false,
     );
   }
 
@@ -259,6 +274,7 @@ class GpsPoint {
       recordedAt: DateTime.parse(map['recorded_at'] as String).toUtc(),
       sequenceNumber: map['sequence_number'] as int,
       isValid: (map['is_valid'] as int) == 1,
+      isEstimated: (map['is_estimated'] as int? ?? 0) == 1,
     );
   }
 
@@ -274,6 +290,7 @@ class GpsPoint {
       'recorded_at': recordedAt.toUtc().toIso8601String(),
       'sequence_number': sequenceNumber,
       'is_valid': isValid ? 1 : 0,
+      'is_estimated': isEstimated ? 1 : 0,
     };
   }
 }

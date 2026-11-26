@@ -13,6 +13,7 @@ Trip trip({
   SyncState syncState = SyncState.pending,
   DateTime? startedAt,
   DateTime? endedAt,
+  bool routePending = false,
 }) {
   return Trip(
     id: id,
@@ -26,10 +27,16 @@ Trip trip({
     movingDurationSeconds: 100,
     totalDurationSeconds: 120,
     syncState: syncState,
+    routePending: routePending,
   );
 }
 
-GpsPoint point(String id, String tripId, int sequence) {
+GpsPoint point(
+  String id,
+  String tripId,
+  int sequence, {
+  bool isEstimated = false,
+}) {
   return GpsPoint(
     id: id,
     tripId: tripId,
@@ -37,6 +44,7 @@ GpsPoint point(String id, String tripId, int sequence) {
     longitude: 26.0,
     recordedAt: DateTime.utc(2026, 1, 1, 12).add(Duration(seconds: sequence)),
     sequenceNumber: sequence,
+    isEstimated: isEstimated,
   );
 }
 
@@ -133,6 +141,34 @@ void main() {
       (await database.getTrips('b@example.com')).map((item) => item.id),
       ['b'],
     );
+  });
+
+  test('punctele estimate și ruta în așteptare sunt persistate', () async {
+    await database.insertTrip(
+      trip(
+        id: 'gap',
+        status: TripStatus.completed,
+        endedAt: DateTime.utc(2026, 1, 1, 13),
+        routePending: true,
+      ),
+    );
+    await database.insertPoint(point('real', 'gap', 0));
+    await database.insertPoint(
+      point('estimated', 'gap', 1, isEstimated: true),
+    );
+
+    final points = await database.getPoints('gap');
+    expect(
+      points.firstWhere((item) => item.id == 'estimated').isEstimated,
+      isTrue,
+    );
+    expect(
+      points.firstWhere((item) => item.id == 'real').isEstimated,
+      isFalse,
+    );
+
+    final pending = await database.getTripsPendingRoute('user@example.com');
+    expect(pending.map((item) => item.id), ['gap']);
   });
 
   test('starea de sincronizare și eroarea sunt persistate', () async {
