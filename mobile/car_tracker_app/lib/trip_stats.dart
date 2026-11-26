@@ -114,6 +114,13 @@ class AnalysisResult {
       .where((gap) => gap.hasEstimatedRoute)
       .fold(0, (total, gap) => total + gap.durationSeconds);
 
+  /// Viteza medie doar pe porțiunea reconstruită: distanța estimată
+  /// împărțită la timpul cât semnalul a lipsit.
+  double get estimatedAverageSpeedMps {
+    final seconds = estimatedGapSeconds;
+    return seconds > 0 ? estimatedDistanceMeters / seconds : 0;
+  }
+
   /// Viteza pentru afișarea live, din ultimele secunde de deplasare.
   final double currentSpeedMps;
 }
@@ -182,14 +189,10 @@ AnalysisResult analyzeTrip(
       } else {
         distanceMeters += segmentMeters;
         if (estimatedSegment) {
+          // Distanța estimată intră în total, dar timpul ei NU se amestecă
+          // cu timpul măsurat: viteza medie normală rămâne calculată doar
+          // din porțiunile GPS, iar golul are viteza lui separată.
           estimatedDistanceMeters += segmentMeters;
-          // Durata rutei estimate contează ca deplasare, ca viteza medie
-          // să includă perioada în care GPS-ul a lipsit.
-          if (segmentMeters >= minMovingDistanceMeters) {
-            movingSeconds += seconds.round();
-          } else {
-            stationarySeconds += seconds.round();
-          }
         } else if (impliedSpeedMps >= movingSpeedThresholdMps &&
             segmentMeters >= minMovingDistanceMeters) {
           measuredDistanceMeters += segmentMeters;
@@ -217,8 +220,10 @@ AnalysisResult analyzeTrip(
       (valid.isEmpty ? startedAt : valid.last.recordedAt);
   final rawTotalSeconds = end.difference(startedAt).inSeconds;
   final totalSeconds = rawTotalSeconds > 0 ? rawTotalSeconds : 0;
-  final averageSpeedMps =
-      movingSeconds > 0 ? distanceMeters / movingSeconds : 0.0;
+  // Viteza medie se calculează doar din porțiunile măsurate GPS.
+  final averageSpeedMps = movingSeconds > 0
+      ? measuredDistanceMeters / movingSeconds
+      : 0.0;
 
   return AnalysisResult(
     validPoints: valid,

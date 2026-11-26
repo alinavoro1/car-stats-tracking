@@ -147,7 +147,9 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                     icon: Icons.timer_outlined,
                   ),
                   StatCard(
-                    label: 'Timp de deplasare',
+                    label: analysis.estimatedDistanceMeters > 0
+                        ? 'Timp de deplasare (măsurat)'
+                        : 'Timp de deplasare',
                     value: formatDuration(analysis.movingDurationSeconds),
                     icon: Icons.directions_car,
                   ),
@@ -157,7 +159,9 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                     icon: Icons.pause_circle_outline,
                   ),
                   StatCard(
-                    label: 'Viteză medie',
+                    label: analysis.estimatedDistanceMeters > 0
+                        ? 'Viteză medie (măsurat)'
+                        : 'Viteză medie',
                     value: formatSpeed(analysis.averageSpeedMps),
                     icon: Icons.speed,
                   ),
@@ -207,8 +211,10 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                             analysis.estimatedGapSeconds > 0) ...[
                           const SizedBox(height: 4),
                           Text(
-                            'Viteză medie pe porțiunea estimată: '
-                            '${formatSpeed(analysis.estimatedDistanceMeters / analysis.estimatedGapSeconds)}',
+                            'Durată fără semnal: '
+                            '${formatDuration(analysis.estimatedGapSeconds)} '
+                            '• viteză medie estimată: '
+                            '${formatSpeed(analysis.estimatedAverageSpeedMps)}',
                             style: theme.textTheme.bodySmall,
                           ),
                         ],
@@ -253,8 +259,12 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                   style: theme.textTheme.bodySmall),
               const SizedBox(height: 4),
               Text(
-                'Viteza medie este calculată ca distanța parcursă împărțită '
-                'la timpul efectiv de deplasare.',
+                analysis.estimatedDistanceMeters > 0
+                    ? 'Viteza medie se calculează doar din porțiunile '
+                        'măsurate GPS. Porțiunea estimată are durata și '
+                        'viteza ei medie, afișate separat.'
+                    : 'Viteza medie este calculată ca distanța parcursă '
+                        'împărțită la timpul efectiv de deplasare.',
                 style: theme.textTheme.bodySmall,
               ),
             ],

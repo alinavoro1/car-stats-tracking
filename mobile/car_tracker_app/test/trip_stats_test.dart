@@ -266,8 +266,7 @@ void main() {
       expect(result.gaps.single.directDistanceMeters, greaterThan(500));
     });
 
-    test('ruta estimată este inclusă în distanță și în timpul de deplasare',
-        () {
+    test('ruta estimată are viteză medie separată de măsurători', () {
       final result = analyzeTrip(
         [
           point(
@@ -310,13 +309,89 @@ void main() {
       expect(result.measuredDistanceMeters, 0);
       expect(result.estimatedDistanceMeters, greaterThan(0));
       expect(result.distanceMeters, result.estimatedDistanceMeters);
-      expect(result.movingDurationSeconds, 90);
+      // Timpul estimat nu intră în timpul măsurat de deplasare.
+      expect(result.movingDurationSeconds, 0);
+      expect(result.stationaryDurationSeconds, 0);
+      expect(result.averageSpeedMps, 0);
+      expect(result.estimatedGapSeconds, 90);
       expect(
-        result.averageSpeedMps,
-        closeTo(result.distanceMeters / 90, 0.01),
+        result.estimatedAverageSpeedMps,
+        closeTo(result.estimatedDistanceMeters / 90, 0.01),
       );
       // Viteza maximă rămâne din măsurători, nu din ruta estimată.
       expect(result.maxSpeedMps, 12);
+    });
+
+    test('o pierdere de semnal nu strică viteza medie măsurată', () {
+      final result = analyzeTrip(
+        [
+          point(
+            sequence: 0,
+            latitude: 44.0,
+            longitude: 26.0,
+            recordedAt: start,
+            speedMps: 5,
+          ),
+          point(
+            sequence: 1,
+            latitude: 44.00045,
+            longitude: 26.0,
+            recordedAt: start.add(const Duration(seconds: 10)),
+            speedMps: 5,
+          ),
+          point(
+            sequence: 2,
+            latitude: 44.001,
+            longitude: 26.0,
+            recordedAt: start.add(const Duration(seconds: 40)),
+            speedMps: 20,
+            isEstimated: true,
+          ),
+          point(
+            sequence: 3,
+            latitude: 44.0018,
+            longitude: 26.0,
+            recordedAt: start.add(const Duration(seconds: 60)),
+            speedMps: 20,
+            isEstimated: true,
+          ),
+          point(
+            sequence: 4,
+            latitude: 44.00225,
+            longitude: 26.0,
+            recordedAt: start.add(const Duration(seconds: 75)),
+            speedMps: 5,
+          ),
+          point(
+            sequence: 5,
+            latitude: 44.0027,
+            longitude: 26.0,
+            recordedAt: start.add(const Duration(seconds: 85)),
+            speedMps: 5,
+          ),
+        ],
+        startedAt: start,
+        endedAt: start.add(const Duration(seconds: 85)),
+      );
+
+      expect(result.measuredDistanceMeters, closeTo(100.1, 1));
+      expect(result.estimatedDistanceMeters, closeTo(200.1, 2));
+      expect(result.movingDurationSeconds, 20);
+      expect(result.stationaryDurationSeconds, 0);
+      // Media măsurată rămâne 5 m/s, indiferent de ruta estimată.
+      expect(result.averageSpeedMps, closeTo(5.0, 0.1));
+      expect(result.estimatedGapSeconds, 65);
+      expect(
+        result.estimatedAverageSpeedMps,
+        closeTo(result.estimatedDistanceMeters / 65, 0.01),
+      );
+      expect(
+        result.distanceMeters,
+        closeTo(
+          result.measuredDistanceMeters + result.estimatedDistanceMeters,
+          0.01,
+        ),
+      );
     });
 
     test('segmentele de hartă sunt separate la o întrerupere', () {
