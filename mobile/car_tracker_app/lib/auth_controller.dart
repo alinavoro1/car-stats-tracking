@@ -21,6 +21,7 @@ class AuthController extends ChangeNotifier {
   AuthUser? _user;
   bool _busy = false;
   bool _disposed = false;
+  bool _checkingSession = false;
 
   AuthStatus get status => _status;
   AuthUser? get user => _user;
@@ -124,7 +125,28 @@ class AuthController extends ChangeNotifier {
 
   void _handleUnauthorized() {
     if (_status == AuthStatus.authenticated) {
-      unawaited(logout());
+      unawaited(_verifySession());
+    }
+  }
+
+  /// AUTH-11: un singur `401` nu este suficient pentru logout. Confirmăm
+  /// tokenul prin `/auth/me`; dacă serverul nu poate fi contactat, sesiunea
+  /// rămâne activă și aplicația continuă cu datele cache-uite.
+  Future<void> _verifySession() async {
+    if (_checkingSession) {
+      return;
+    }
+    _checkingSession = true;
+    try {
+      await api.fetchMe();
+    } on ApiException catch (error) {
+      if (error.statusCode == 401) {
+        await logout();
+      }
+    } catch (_) {
+      // Eroare de rețea: păstrăm sesiunea.
+    } finally {
+      _checkingSession = false;
     }
   }
 

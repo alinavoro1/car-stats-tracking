@@ -13,11 +13,22 @@ calcule, sincronizare) și limitele cunoscute.
   luați în calcul. Conturile următoare primesc rolul `user`.
 - Parolele sunt hash-uite cu bcrypt; nu sunt stocate sau returnate în
   clar.
-- Autentificarea folosește JWT semnat cu `SECRET_KEY` din `.env` și
-  expiră după `ACCESS_TOKEN_EXPIRE_MINUTES` (implicit 60).
+- Autentificarea folosește JWT semnat cu `SECRET_KEY` din `.env`.
+  Sesiunea are o durată lungă (`ACCESS_TOKEN_EXPIRE_MINUTES`, implicit
+  5 256 000 minute = 10 ani), astfel încât utilizatorul să se
+  autentifice o singură dată după instalare.
+- `SECRET_KEY` trebuie păstrat neschimbat între deploy-uri. Dacă este
+  regenerat, toate tokenurile devin invalide; scriptul de deploy îl
+  generează doar când lipsește.
 - Tokenul este păstrat în `flutter_secure_storage`, nu în preferințe
   obișnuite. La pornire, aplicația îl validează prin `/auth/me`; dacă nu
   există internet, folosește datele cache-uite ale contului.
+- Un `401` primit în timpul utilizării nu deloghează imediat: aplicația
+  confirmă sesiunea prin `/auth/me`. Doar un `401` confirmat șterge
+  tokenul; o eroare de rețea păstrează sesiunea. Logout-ul explicit și
+  dezinstalarea rămân singurele moduri normale de închidere a sesiunii.
+- Backup-ul Android este dezactivat (`allowBackup="false"`), ca datele
+  locale și sesiunea să nu fie restaurate automat după reinstalare.
 - Fiecare utilizator vede doar propriile călătorii. Adminul vede
   propriile călătorii ca orice utilizator și are o pagină separată cu
   toate călătoriile.

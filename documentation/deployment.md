@@ -24,7 +24,11 @@ Potrivită dacă ai deja cont/credit de la hackathon.
      (`${{Postgres.DATABASE_URL}}`);
    - `SECRET_KEY` = o valoare aleatoare generată cu
      `python -c "import secrets; print(secrets.token_urlsafe(48))"`;
-   - `ACCESS_TOKEN_EXPIRE_MINUTES` = `60`.
+   - `ACCESS_TOKEN_EXPIRE_MINUTES` = `5256000` (10 ani; sesiunea ține
+     până la dezinstalarea aplicației).
+   - Nu regenerați `SECRET_KEY` la deploy-uri ulterioare: fiecare
+     schimbare invalidează toate tokenurile și deloghează utilizatorii.
+     `scripts/railway_setup.ps1` păstrează valoarea existentă.
 6. **Settings → Networking → Generate Domain**.
 7. Verifică `https://<domeniu>/api/v1/health` și
    `https://<domeniu>/docs`.

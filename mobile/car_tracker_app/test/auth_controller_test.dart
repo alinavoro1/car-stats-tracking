@@ -149,6 +149,35 @@ void main() {
     expect(auth.status, AuthStatus.unknown);
   });
 
+  test('un 401 confirmat prin /auth/me închide sesiunea', () async {
+    final storage = _MemoryStorage(token: 'token', user: _user);
+    final api = _FakeApi(meUser: _user);
+    final auth = AuthController(api: api, storage: storage);
+    await auth.initialize();
+
+    api.meError = const ApiException('expirat', statusCode: 401);
+    api.onUnauthorized?.call();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    expect(auth.status, AuthStatus.unauthenticated);
+    expect(storage.token, isNull);
+  });
+
+  test('o eroare de rețea nu închide sesiunea', () async {
+    final storage = _MemoryStorage(token: 'token', user: _user);
+    final api = _FakeApi(meUser: _user);
+    final auth = AuthController(api: api, storage: storage);
+    await auth.initialize();
+
+    api.meError = const ApiException('offline');
+    api.onUnauthorized?.call();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+
+    expect(auth.status, AuthStatus.authenticated);
+    expect(auth.user?.email, 'a@example.com');
+    expect(storage.token, 'token');
+  });
+
   test('logout șterge sesiunea locală', () async {
     final storage = _MemoryStorage(token: 'token', user: _user);
     final auth = AuthController(api: _FakeApi(), storage: storage);
