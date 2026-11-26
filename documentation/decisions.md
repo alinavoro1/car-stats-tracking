@@ -290,11 +290,17 @@ Documentația este generată automat la `/docs`.
 
 ## 11. Verificări efectuate
 
-- Backend: 49 teste trec pe SQLite și pe PostgreSQL, inclusiv
-  înregistrare, login, roluri, izolare între utilizatori, token expirat
-  și endpointurile de admin.
-- Mobil: `flutter analyze` fără probleme; 40 teste unitare trec;
-  `flutter build apk --debug` produce APK-ul.
+- Backend: 55 teste trec pe SQLite, inclusiv înregistrare, login,
+  roluri, izolare între utilizatori, token expirat, puncte estimate și
+  actualizarea statisticilor după reconstrucție. Migrația 0003 este
+  pregătită, dar nu a fost rulată încă pe PostgreSQL-ul din cloud.
+- Mobil: `flutter analyze` fără probleme; 50 teste unitare trec,
+  inclusiv pentru întreruperi de semnal, rută estimată, viteză curentă
+  și persistența sesiunii.
+- Corecturile EPIC 16 sunt acoperite de teste unitare/API. **Nu au fost
+  încă verificate pe dispozitiv**: sesiunea după repornirea aplicației,
+  actualizarea hărții la 2 secunde, comportamentul cu ecranul stins,
+  reconstrucția unei pierderi reale de semnal și consumul de baterie.
 - Pe tabletă: ecranul de login, permisiunea de locație, tracking-ul,
   notificarea persistentă, baza SQLite locală și detaliile cu hartă au
   fost verificate.
