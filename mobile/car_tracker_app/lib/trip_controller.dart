@@ -384,6 +384,13 @@ class TripController extends ChangeNotifier {
             from: LatLng(gap.from.latitude, gap.from.longitude),
             to: LatLng(gap.to.latitude, gap.to.longitude),
           );
+          // O rută care ar implica peste 360 km/h nu este credibilă pentru
+          // o mașină; o lăsăm ca gol, fără puncte care ar fi respinse.
+          final routeSpeed =
+              path.distanceMeters / gap.durationSeconds;
+          if (routeSpeed > maxPlausibleSpeedMps) {
+            continue;
+          }
           final estimated = buildEstimatedPoints(
             tripId: trip.id,
             gap: gap,
