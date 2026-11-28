@@ -1442,8 +1442,10 @@ finală. - Notificarea finală conține kilometrii și localitatea de
 start/sfârșit. - Tap-ul pe notificarea finală deschide detaliile, unde
 apar aceleași localități. - Fără permisiune de notificări, pornirea este
 refuzată cu mesaj clar. - Există teste pentru parserul localităților și
-persistența lor; build-ul Android release trece. - Tracking-ul cu
-aplicația scoasă din recente rămâne de verificat pe dispozitiv.
+persistența lor; build-ul Android release trece. - Pe tableta TXZ-W09
+(Android 12) au fost verificate: notificarea după swipe, oprirea din
+notificare, notificarea finală, tap-ul către detalii, sync-ul și
+retry-ul offline. Deplasarea reală cu GPS outdoor rămâne de verificat.
 
 ------------------------------------------------------------------------
 

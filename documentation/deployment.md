@@ -67,10 +67,11 @@ Migrațiile Alembic rulează automat la pornirea containerului.
 - Pagina de instalare: <https://car-stats-tracking-production.up.railway.app/download>
 - Hosting: Railway, plan trial. Nu este un mediu de producție și poate
   fi oprit după testare.
-- Actualizat la 2026-11-28 cu tracking persistent după swipe, notificare
-  cu buton „Oprește”, notificare finală cu km/localități și APK-ul
-  actual, versiunea `1.1.0+2` (56 487 337 bytes, SHA-256
-  `6bb58f60e404e287f3cb0a2260425914c32b07f616d00082f8e6a89ccae763f5`).
+- Actualizat la 2026-11-28 cu tracking persistent după swipe, notificări,
+  corectura bazei SQLite partajate, exceptarea de la optimizarea
+  bateriei și harta cu animație/tile-uri anulabile, versiunea `1.1.1+3`
+  (56 094 337 bytes, SHA-256
+  `32fb12f1529f4b47e175f4f0e20cca786d66c70b33fb949b9c19737f00637c81`).
   `/download`, `/api/v1/health` și `/openapi.json` au fost verificate.
 
 ## Actualizarea instanței după EPIC 16
