@@ -172,6 +172,7 @@ class TripController extends ChangeNotifier {
         return const TripStartError(
           'Permite notificările: ele sunt necesare pentru tracking-ul '
           'din fundal și pentru butonul de oprire.',
+          openAppSettings: true,
         );
       }
 
@@ -237,6 +238,7 @@ class TripController extends ChangeNotifier {
       return const TripStartError(
         'Permite notificările pentru a putea continua tracking-ul '
         'din fundal.',
+        openAppSettings: true,
       );
     }
 
