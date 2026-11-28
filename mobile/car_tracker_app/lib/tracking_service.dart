@@ -50,6 +50,22 @@ class TrackingService {
   static Future<bool> get isRunning =>
       FlutterForegroundTask.isRunningService;
 
+  static Future<bool> get isIgnoringBatteryOptimizations =>
+      FlutterForegroundTask.isIgnoringBatteryOptimizations;
+
+  /// Pe unii producători (Huawei/Honor, Xiaomi etc.) serviciul poate fi
+  /// înghețat după swipe dacă aplicația nu este exceptată de la optimizarea
+  /// bateriei. Dialogul sistemului este singura cale standard.
+  static Future<void> ensureBatteryOptimization() async {
+    try {
+      if (!await FlutterForegroundTask.isIgnoringBatteryOptimizations) {
+        await FlutterForegroundTask.requestIgnoreBatteryOptimization();
+      }
+    } catch (_) {
+      // Utilizatorul poate refuza; tracking-ul pornește în continuare.
+    }
+  }
+
   static Future<bool> start(Trip trip) async {
     if (await FlutterForegroundTask.isRunningService) {
       await FlutterForegroundTask.stopService();

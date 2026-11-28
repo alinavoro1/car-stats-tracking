@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_map_animations/flutter_map_animations.dart';
+import 'package:flutter_map_cancellable_tile_provider/flutter_map_cancellable_tile_provider.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models.dart';
@@ -20,8 +22,16 @@ class LiveTripMap extends StatefulWidget {
   State<LiveTripMap> createState() => _LiveTripMapState();
 }
 
-class _LiveTripMapState extends State<LiveTripMap> {
-  final MapController _mapController = MapController();
+class _LiveTripMapState extends State<LiveTripMap>
+    with TickerProviderStateMixin {
+  late final AnimatedMapController _animatedMap = AnimatedMapController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+    curve: Curves.easeInOut,
+    cancelPreviousAnimations: true,
+  );
+  final CancellableNetworkTileProvider _tileProvider =
+      CancellableNetworkTileProvider(silenceExceptions: true);
   bool _ready = false;
 
   @override
@@ -41,9 +51,9 @@ class _LiveTripMapState extends State<LiveTripMap> {
         return;
       }
       final last = widget.points.last;
-      _mapController.move(
+      _animatedMap.centerOnPoint(
         LatLng(last.latitude, last.longitude),
-        _mapController.camera.zoom,
+        zoom: _animatedMap.mapController.camera.zoom,
       );
     });
   }
@@ -53,7 +63,16 @@ class _LiveTripMapState extends State<LiveTripMap> {
       return;
     }
     final last = widget.points.last;
-    _mapController.move(LatLng(last.latitude, last.longitude), 16);
+    _animatedMap.centerOnPoint(
+      LatLng(last.latitude, last.longitude),
+      zoom: 16,
+    );
+  }
+
+  @override
+  void dispose() {
+    _animatedMap.dispose();
+    super.dispose();
   }
 
   @override
@@ -101,7 +120,7 @@ class _LiveTripMapState extends State<LiveTripMap> {
           children: [
             Positioned.fill(
               child: FlutterMap(
-                mapController: _mapController,
+                mapController: _animatedMap.mapController,
                 options: MapOptions(
                   initialCenter: coordinates.last,
                   initialZoom: 16,
@@ -115,6 +134,7 @@ class _LiveTripMapState extends State<LiveTripMap> {
                     urlTemplate:
                         'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                     userAgentPackageName: 'com.example.car_tracker_app',
+                    tileProvider: _tileProvider,
                   ),
                   if (segments.isNotEmpty)
                     PolylineLayer(

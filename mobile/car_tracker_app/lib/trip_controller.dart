@@ -175,6 +175,7 @@ class TripController extends ChangeNotifier {
           openAppSettings: true,
         );
       }
+      await TrackingService.ensureBatteryOptimization();
 
       final trip = Trip(
         id: _uuid.v4(),
@@ -241,6 +242,7 @@ class TripController extends ChangeNotifier {
         openAppSettings: true,
       );
     }
+    await TrackingService.ensureBatteryOptimization();
 
     final started = await TrackingService.start(_activeTrip!);
     if (!started) {
