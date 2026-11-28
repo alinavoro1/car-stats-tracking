@@ -70,7 +70,7 @@ Migrațiile Alembic rulează automat la pornirea containerului.
 - Actualizat la 2026-11-28 cu tracking persistent după swipe, notificare
   cu buton „Oprește”, notificare finală cu km/localități și APK-ul
   actual, versiunea `1.1.0+2` (56 487 337 bytes, SHA-256
-  `900c1ed84e4034f4bd6258abdc02f2c39c79faa9e027651dbe7c997879fc754d`).
+  `6bb58f60e404e287f3cb0a2260425914c32b07f616d00082f8e6a89ccae763f5`).
   `/download`, `/api/v1/health` și `/openapi.json` au fost verificate.
 
 ## Actualizarea instanței după EPIC 16
