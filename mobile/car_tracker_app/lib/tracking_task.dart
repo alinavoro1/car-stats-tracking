@@ -268,11 +268,9 @@ class TrackingTaskHandler extends TaskHandler {
       controller.dispose();
       _controller = null;
     }
-    final db = _db;
+    // Nu închidem baza: sqflite folosește aceeași conexiune nativă și în
+    // isolate-ul principal; close() ar invalida baza pentru UI.
     _db = null;
-    if (db != null) {
-      await db.close();
-    }
     await FlutterForegroundTask.stopService();
     await FlutterForegroundTask.clearAllData();
   }
@@ -285,10 +283,6 @@ class TrackingTaskHandler extends TaskHandler {
       controller.dispose();
       _controller = null;
     }
-    final db = _db;
     _db = null;
-    if (db != null) {
-      await db.close();
-    }
   }
 }
