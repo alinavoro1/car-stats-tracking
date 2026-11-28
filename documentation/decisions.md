@@ -135,18 +135,34 @@ punctele salvate local; calculul este determinist și poate fi refăcut.
   decât la 5 s/10 m și trebuie verificat pe dispozitiv (TEST-10).
 - Se păstrează pentru fiecare punct: latitudine, longitudine, timestamp
   UTC, acuratețe, viteză (dacă există) și altitudine (dacă există).
-- Pe Android, fluxul rulează cu un **foreground service** și o
-  notificare persistentă („Înregistrare călătorie activă”). Permisiunile
-  sunt declarate în `android/app/src/main/AndroidManifest.xml`.
-- Limitare cunoscută: notificarea de foreground a `geolocator` nu
-  garantează actualizări dacă Android distruge activitatea. La
-  redeschidere, aplicația detectează călătoria activă și îi cere
-  utilizatorului să continue sau să o încheie. Nu se inventează puncte
-  pentru perioada în care tracking-ul nu a rulat.
-- Tracking-ul este întotdeauna vizibil și poate fi oprit din ecranul
-  călătoriei active. Nu există tracking ascuns.
-- Testarea pe un telefon Android real (ecran stins, background, baterie)
-  nu a fost efectuată în această etapă (GPS-08, GPS-09, GPS-10).
+- Pe Android, tracking-ul rulează într-un **foreground service**
+  propriu (`flutter_foreground_task`), cu un isolate de fundal care
+  citește GPS-ul și scrie punctele direct în SQLite. Serviciul are
+  `stopWithTask=false`, wake lock și repornire automată, deci continuă
+  și după ce aplicația este scoasă din bara de recente.
+- Notificarea persistentă afișează distanța, viteza și durata, plus
+  butonul **Oprește**. Oprirea din notificare finalizează călătoria;
+  oprirea din ecranul aplicației trimite aceeași comandă serviciului.
+- `geolocator` este folosit în isolate-ul de fundal fără propria
+  notificare; FGT deține serviciul din prim-plan. Permisiunile sunt
+  declarate în `android/app/src/main/AndroidManifest.xml`.
+- Notificarea finală conține kilometrii și localitățile de start/sfârșit;
+  tap-ul deschide detaliile. Localitățile sunt obținute prin geocoding
+  invers Nominatim/OpenStreetMap, maximum două cereri per călătorie, cu
+  cache, și sunt salvate local în `trips.start_place` / `end_place`.
+  Coordonatele capetelor sunt trimise către Nominatim; pentru un
+  deployment propriu se poate înlocui serviciul.
+- Limitări: dacă utilizatorul forțează oprirea aplicației din setările
+  Android, serviciul moare; la redeschidere călătoria rămasă activă
+  poate fi continuată. Producătorii cu optimizări agresive de baterie
+  pot opri serviciul; notificarea și wake lock-ul reduc riscul, dar nu
+  îl elimină. Nu se inventează puncte pentru perioada în care
+  tracking-ul nu a rulat.
+- Tracking-ul este întotdeauna vizibil și poate fi oprit. Nu există
+  tracking ascuns.
+- Testarea pe un telefon Android real (ecran stins, background, swipe
+  din recente, baterie) nu a fost efectuată în această etapă
+  (GPS-08, GPS-09, GPS-10, GPS-12).
 
 ## 4. Filtrarea punctelor (GPS-07)
 
@@ -190,7 +206,8 @@ id TEXT PK, started_at TEXT (UTC ISO-8601), owner_email TEXT,
 ended_at TEXT NULL, status TEXT, distance_meters REAL,
 average_speed_mps REAL, max_speed_mps REAL,
 moving_duration_seconds INTEGER, total_duration_seconds INTEGER,
-sync_state TEXT, sync_error TEXT, route_pending INTEGER
+sync_state TEXT, sync_error TEXT, route_pending INTEGER,
+start_place TEXT NULL, end_place TEXT NULL
 ```
 
 Interogările locale filtrează după `owner_email`, astfel încât mai multe
@@ -207,9 +224,10 @@ is_valid INTEGER, is_estimated INTEGER,
 UNIQUE(trip_id, sequence_number)
 ```
 
-Schema locală este la versiunea 3; migrarea de la versiunea 2 adaugă
-`trips.route_pending` și `points.is_estimated`. Punctele sunt citite în
-ordine cronologică, apoi după secvență.
+Schema locală este la versiunea 4; migrarea adaugă
+`trips.route_pending`, `points.is_estimated`, apoi
+`trips.start_place` / `trips.end_place`. Punctele sunt citite în ordine
+cronologică, apoi după secvență.
 
 Datele persistă după închiderea aplicației. O călătorie activă este
 recuperată la pornire (TRIP-04, TRIP-06).
@@ -301,13 +319,16 @@ Documentația este generată automat la `/docs`.
   cu succes pe PostgreSQL-ul local și, la deploy-ul din 2026-11-26, pe
   PostgreSQL-ul din cloud; serviciul a pornit cu `is_estimated` în
   schema OpenAPI.
-- Mobil: `flutter analyze` fără probleme; 50 teste unitare trec,
-  inclusiv pentru întreruperi de semnal, rută estimată, viteză curentă
-  și persistența sesiunii.
+- Mobil: `flutter analyze` fără probleme; 57 teste unitare trec,
+  inclusiv pentru întreruperi de semnal, rută estimată, viteză curentă,
+  persistența sesiunii și localitățile de start/sfârșit. Build-ul
+  Android release trece cu serviciul de fundal și notificările.
 - Corecturile EPIC 16 sunt acoperite de teste unitare/API. **Nu au fost
-  încă verificate pe dispozitiv**: sesiunea după repornirea aplicației,
-  actualizarea hărții la 2 secunde, comportamentul cu ecranul stins,
-  reconstrucția unei pierderi reale de semnal și consumul de baterie.
+  încă verificate pe dispozitiv**: tracking-ul după swipe din recente,
+  notificarea cu buton Stop, notificarea finală și tap-ul către detalii,
+  localitățile reale, sesiunea după repornire, harta la 2 secunde,
+  comportamentul cu ecranul stins, reconstrucția unei pierderi reale de
+  semnal și consumul de baterie.
 - Pe tabletă: ecranul de login, permisiunea de locație, tracking-ul,
   notificarea persistentă, baza SQLite locală și detaliile cu hartă au
   fost verificate.
@@ -318,3 +339,19 @@ Documentația este generată automat la `/docs`.
   tabletă, tracking cu ecranul stins în mișcare, comportamentul offline,
   recuperarea după oprirea forțată, consumul de baterie, comportamentul
   pe alte versiuni Android.
+
+## 12. Sugestii externe evaluate
+
+Sugestiile primite (Mapbox, PostGIS, map matching, servicii plătite) au
+fost analizate și s-a păstrat varianta simplă:
+
+- **Adoptat:** SQLite ca sursă locală, sincronizare în loturi,
+  foreground service dedicat (`flutter_foreground_task`), rutare OSRM
+  pentru golurile de semnal și geocoding invers pentru localități.
+- **Neacceptat deocamdată:** Mapbox/MapTiler (necesită cheie și cost),
+  `flutter_background_geolocation` (licență comercială), PostGIS și map
+  matching pe tot traseul (complexitate fără cerință concretă),
+  OSRM self-hosted (demo-ul public este suficient pentru teste) și
+  cache-ul offline de tile-uri (se poate adăuga ulterior).
+- Motivul: KISS și evitarea serviciilor plătite; funcționalitățile
+  cerute sunt acoperite de stiva existentă.

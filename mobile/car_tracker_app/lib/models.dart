@@ -73,6 +73,8 @@ class Trip {
     this.syncState = SyncState.pending,
     this.syncError,
     this.routePending = false,
+    this.startPlace,
+    this.endPlace,
   });
 
   final String id;
@@ -91,6 +93,10 @@ class Trip {
   /// OFF-09: există întreruperi de semnal pentru care ruta estimată
   /// trebuie încă obținută când revine internetul.
   final bool routePending;
+
+  /// Localitățile afișate în notificarea finală și în detalii.
+  final String? startPlace;
+  final String? endPlace;
 
   Trip complete({
     required DateTime endedAt,
@@ -114,6 +120,8 @@ class Trip {
       totalDurationSeconds: totalDurationSeconds,
       syncState: SyncState.pending,
       routePending: routePending ?? this.routePending,
+      startPlace: startPlace,
+      endPlace: endPlace,
     );
   }
 
@@ -139,6 +147,28 @@ class Trip {
       totalDurationSeconds: totalDurationSeconds,
       syncState: SyncState.pending,
       routePending: routePending,
+      startPlace: startPlace,
+      endPlace: endPlace,
+    );
+  }
+
+  Trip withPlaces({String? startPlace, String? endPlace}) {
+    return Trip(
+      id: id,
+      startedAt: startedAt,
+      ownerEmail: ownerEmail,
+      endedAt: endedAt,
+      status: status,
+      distanceMeters: distanceMeters,
+      averageSpeedMps: averageSpeedMps,
+      maxSpeedMps: maxSpeedMps,
+      movingDurationSeconds: movingDurationSeconds,
+      totalDurationSeconds: totalDurationSeconds,
+      syncState: syncState,
+      syncError: syncError,
+      routePending: routePending,
+      startPlace: startPlace ?? this.startPlace,
+      endPlace: endPlace ?? this.endPlace,
     );
   }
 
@@ -157,6 +187,8 @@ class Trip {
       syncState: syncState,
       syncError: syncError,
       routePending: routePending,
+      startPlace: startPlace,
+      endPlace: endPlace,
     );
   }
 
@@ -175,6 +207,8 @@ class Trip {
       syncState: state,
       syncError: error,
       routePending: routePending,
+      startPlace: startPlace,
+      endPlace: endPlace,
     );
   }
 
@@ -197,6 +231,8 @@ class Trip {
       syncState: SyncState.fromDb(map['sync_state'] as String),
       syncError: map['sync_error'] as String?,
       routePending: (map['route_pending'] as int? ?? 0) == 1,
+      startPlace: map['start_place'] as String?,
+      endPlace: map['end_place'] as String?,
     );
   }
 
@@ -235,6 +271,8 @@ class Trip {
       'sync_state': syncState.name,
       'sync_error': syncError,
       'route_pending': routePending ? 1 : 0,
+      'start_place': startPlace,
+      'end_place': endPlace,
     };
   }
 }

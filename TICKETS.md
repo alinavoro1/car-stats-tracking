@@ -1425,6 +1425,26 @@ resincronizată fără duplicate. - Două încercări simultane nu inserează
 puncte duplicate. - Erorile definitive (fără rută) nu produc bucle de
 reîncercare.
 
+## GPS-12 --- Tracking persistent și notificări de călătorie
+
+**Prioritate:** P0 · **Status:** Done
+
+**Descriere:** Tracking-ul continuă când aplicația este scoasă din bara
+de recente, printr-un foreground service cu notificare persistentă și
+buton de oprire. La final se afișează o notificare cu distanța și
+localitățile, iar tap-ul deschide detaliile călătoriei.
+
+**Criterii de acceptare:** - Serviciul de tracking pornește din
+aplicație și nu se oprește la swipe-ul din recente. - Notificarea
+persistentă afișează distanța, viteza și durata, cu buton „Oprește”. -
+Oprirea din notificare finalizează călătoria și afișează notificarea
+finală. - Notificarea finală conține kilometrii și localitatea de
+start/sfârșit. - Tap-ul pe notificarea finală deschide detaliile, unde
+apar aceleași localități. - Fără permisiune de notificări, pornirea este
+refuzată cu mesaj clar. - Există teste pentru parserul localităților și
+persistența lor; build-ul Android release trece. - Tracking-ul cu
+aplicația scoasă din recente rămâne de verificat pe dispozitiv.
+
 ------------------------------------------------------------------------
 
 # Ordinea recomandată de implementare

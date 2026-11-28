@@ -97,9 +97,23 @@ class _AccountScreenState extends State<AccountScreen>
         ],
       ),
     );
-    if (confirmed == true) {
-      await widget.auth.logout();
+    if (confirmed != true) {
+      return;
     }
+
+    if (widget.controller.activeTrip != null) {
+      final error = await widget.controller.stopTrip();
+      if (!mounted) {
+        return;
+      }
+      if (error != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error)),
+        );
+        return;
+      }
+    }
+    await widget.auth.logout();
   }
 
   String get _locationLabel {

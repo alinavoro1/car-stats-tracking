@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'api_client.dart';
+import 'app_notifications.dart';
 import 'auth_controller.dart';
 import 'database.dart';
 import 'screens/account_screen.dart';
@@ -10,12 +11,16 @@ import 'screens/admin_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/history_screen.dart';
+import 'screens/trip_details_screen.dart';
 import 'theme.dart';
 import 'token_storage.dart';
+import 'tracking_service.dart';
 import 'trip_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  TrackingService.initialize();
+  await AppNotifications.initialize();
   final database = await AppDatabase.open();
   final api = ApiClient();
   final auth = AuthController(api: api, storage: TokenStorage());
@@ -110,11 +115,39 @@ class _AuthenticatedHomeState extends State<_AuthenticatedHome> {
       api: widget.api,
       ownerEmail: widget.auth.user!.email,
     );
-    unawaited(_controller.initialize());
+    AppNotifications.onTripTap = _openTripById;
+    unawaited(_initialize());
+  }
+
+  Future<void> _initialize() async {
+    await _controller.initialize();
+    if (!mounted) {
+      return;
+    }
+    final pendingTripId = AppNotifications.takePendingTripId();
+    if (pendingTripId != null) {
+      await _openTripById(pendingTripId);
+    }
+  }
+
+  Future<void> _openTripById(String tripId) async {
+    final trip = await _controller.loadTrip(tripId);
+    if (!mounted || trip == null) {
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TripDetailsScreen(
+          controller: _controller,
+          trip: trip,
+        ),
+      ),
+    );
   }
 
   @override
   void dispose() {
+    AppNotifications.onTripTap = null;
     _controller.dispose();
     super.dispose();
   }

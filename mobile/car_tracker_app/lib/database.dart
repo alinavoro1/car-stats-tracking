@@ -14,9 +14,11 @@ class AppDatabase {
         path ?? p.join(await getDatabasesPath(), 'car_tracker.db');
     final db = await openDatabase(
       databasePath,
-      version: 3,
+      version: 4,
       onConfigure: (database) async {
         await database.execute('PRAGMA foreign_keys = ON');
+        // UI-ul și serviciul de fundal pot citi/scrie simultan.
+        await database.execute('PRAGMA busy_timeout = 3000');
       },
       onCreate: _createSchema,
       onUpgrade: _upgradeSchema,
@@ -39,7 +41,9 @@ class AppDatabase {
         total_duration_seconds INTEGER NOT NULL DEFAULT 0,
         sync_state TEXT NOT NULL DEFAULT 'pending',
         sync_error TEXT,
-        route_pending INTEGER NOT NULL DEFAULT 0
+        route_pending INTEGER NOT NULL DEFAULT 0,
+        start_place TEXT,
+        end_place TEXT
       )
     ''');
     await db.execute('''
@@ -83,6 +87,10 @@ class AppDatabase {
         'ALTER TABLE points ADD COLUMN is_estimated '
         'INTEGER NOT NULL DEFAULT 0',
       );
+    }
+    if (oldVersion < 4) {
+      await db.execute('ALTER TABLE trips ADD COLUMN start_place TEXT');
+      await db.execute('ALTER TABLE trips ADD COLUMN end_place TEXT');
     }
   }
 
