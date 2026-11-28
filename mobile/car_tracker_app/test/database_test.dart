@@ -184,6 +184,20 @@ void main() {
     );
   });
 
+  test('localitățile de start și sfârșit sunt persistate', () async {
+    await database.insertTrip(trip(id: 'places'));
+    final stored = await database.getTrip('places');
+    final updated = stored!.withPlaces(
+      startPlace: 'Comuna A',
+      endPlace: 'Orașul B',
+    );
+    await database.updateTrip(updated);
+
+    final reloaded = await database.getTrip('places');
+    expect(reloaded!.startPlace, 'Comuna A');
+    expect(reloaded.endPlace, 'Orașul B');
+  });
+
   test('starea de sincronizare și eroarea sunt persistate', () async {
     await database.insertTrip(
       trip(

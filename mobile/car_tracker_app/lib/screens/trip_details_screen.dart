@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../models.dart';
+import '../place_name_service.dart';
 import '../trip_controller.dart';
 import '../trip_stats.dart';
 import '../ui_format.dart';
@@ -44,7 +45,30 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
       startedAt: widget.trip.startedAt,
       endedAt: widget.trip.endedAt,
     );
-    return _DetailsData(points: points, analysis: analysis);
+
+    var startPlace = widget.trip.startPlace;
+    var endPlace = widget.trip.endPlace;
+    if ((startPlace == null || endPlace == null) &&
+        analysis.validPoints.isNotEmpty) {
+      final places = await PlaceNameService()
+          .placesForPoints(analysis.validPoints);
+      startPlace ??= places.startPlace;
+      endPlace ??= places.endPlace;
+      if (!widget.remote && !places.isEmpty) {
+        await widget.controller.updateTripPlaces(
+          widget.trip,
+          startPlace: places.startPlace,
+          endPlace: places.endPlace,
+        );
+      }
+    }
+
+    return _DetailsData(
+      points: points,
+      analysis: analysis,
+      startPlace: startPlace,
+      endPlace: endPlace,
+    );
   }
 
   @override
@@ -96,6 +120,21 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
                   ),
                 ),
               ),
+              if (data.startPlace != null || data.endPlace != null) ...[
+                const SizedBox(height: 8),
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: ListTile(
+                    leading: const Icon(Icons.alt_route),
+                    title: Text(
+                      'De la: ${data.startPlace ?? 'Localitate necunoscută'}',
+                    ),
+                    subtitle: Text(
+                      'Până la: ${data.endPlace ?? 'Localitate necunoscută'}',
+                    ),
+                  ),
+                ),
+              ],
               if (widget.remote && trip.ownerEmail.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Card(
@@ -276,10 +315,17 @@ class _TripDetailsScreenState extends State<TripDetailsScreen> {
 }
 
 class _DetailsData {
-  const _DetailsData({required this.points, required this.analysis});
+  const _DetailsData({
+    required this.points,
+    required this.analysis,
+    required this.startPlace,
+    required this.endPlace,
+  });
 
   final List<GpsPoint> points;
   final AnalysisResult analysis;
+  final String? startPlace;
+  final String? endPlace;
 }
 
 String _pointsSummary(List<GpsPoint> validPoints, int storedCount) {

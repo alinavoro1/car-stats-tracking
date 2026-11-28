@@ -13,6 +13,7 @@ import 'database.dart';
 import 'location_service.dart';
 import 'models.dart';
 import 'route_reconstruction.dart';
+import 'tracking_service.dart';
 import 'trip_stats.dart';
 
 class TripStartError {
@@ -33,9 +34,13 @@ class TripController extends ChangeNotifier {
     required this.db,
     required this.api,
     required this.ownerEmail,
+    this.background = false,
     LocationService? locationService,
     RouteReconstructionService? routeService,
-  })  : locationService = locationService ?? LocationService(),
+  })  : locationService = locationService ??
+            LocationService(
+              useForegroundNotification: !background,
+            ),
         routeService = routeService ?? RouteReconstructionService() {
     _connectivitySubscription =
         Connectivity().onConnectivityChanged.listen((results) {
@@ -49,6 +54,7 @@ class TripController extends ChangeNotifier {
   final AppDatabase db;
   final ApiClient api;
   final String ownerEmail;
+  final bool background;
   final LocationService locationService;
   final RouteReconstructionService routeService;
 
@@ -56,6 +62,9 @@ class TripController extends ChangeNotifier {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   StreamSubscription<Position>? _positionSub;
   Future<void> _writeQueue = Future.value();
+  Timer? _pollTimer;
+  bool _pollingBusy = false;
+  int _serviceCheckFailures = 0;
 
   Trip? _activeTrip;
   List<GpsPoint> _activePoints = [];
@@ -107,6 +116,28 @@ class TripController extends ChangeNotifier {
           _activePoints.isEmpty ? 0 : _activePoints.last.sequenceNumber + 1;
       _liveAnalysis = analyzeTrip(_activePoints, startedAt: active.startedAt);
     }
+
+    if (background) {
+      await refreshHistory();
+      if (_activeTrip != null) {
+        final problem = await resumeTracking();
+        if (problem != null) {
+          _gpsError = problem.message;
+          _notify();
+        }
+      }
+      return;
+    }
+
+    final serviceRunning = await TrackingService.isRunning;
+    if (_activeTrip != null && serviceRunning) {
+      // Tracking-ul rulează în serviciul de fundal; UI-ul doar observă.
+      _tracking = true;
+      _startPolling();
+    } else if (_activeTrip == null && serviceRunning) {
+      // Serviciu rămas fără călătorie activă.
+      await TrackingService.stop();
+    }
     await refreshHistory();
     unawaited(_retryRoutesAndSync());
   }
@@ -123,6 +154,11 @@ class TripController extends ChangeNotifier {
   }
 
   Future<TripStartError?> startTrip() async {
+    if (background) {
+      return const TripStartError(
+        'Pornirea călătoriei se face din aplicație.',
+      );
+    }
     if (_starting || _activeTrip != null) {
       return const TripStartError('Există deja o călătorie activă.');
     }
@@ -132,8 +168,12 @@ class TripController extends ChangeNotifier {
       if (problem != null) {
         return problem;
       }
-
-      await _requestNotificationPermission();
+      if (!await _requestNotificationPermission()) {
+        return const TripStartError(
+          'Permite notificările: ele sunt necesare pentru tracking-ul '
+          'din fundal și pentru butonul de oprire.',
+        );
+      }
 
       final trip = Trip(
         id: _uuid.v4(),
@@ -143,12 +183,21 @@ class TripController extends ChangeNotifier {
       );
       await db.insertTrip(trip);
 
+      final started = await TrackingService.start(trip);
+      if (!started) {
+        await db.deleteTrip(trip.id);
+        return const TripStartError(
+          'Serviciul de tracking nu a pornit. Încearcă din nou.',
+        );
+      }
+
       _activeTrip = trip;
       _activePoints = [];
       _nextSequence = 0;
       _gpsError = null;
       _liveAnalysis = analyzeTrip(const [], startedAt: trip.startedAt);
-      _startStream();
+      _tracking = true;
+      _startPolling();
       _notify();
       return null;
     } finally {
@@ -161,15 +210,46 @@ class TripController extends ChangeNotifier {
     if (_activeTrip == null) {
       return const TripStartError('Nu există o călătorie activă.');
     }
-    if (_positionSub != null) {
+
+    if (background) {
+      if (_positionSub != null) {
+        return null;
+      }
+      _gpsError = null;
+      _startStream();
+      _notify();
       return null;
     }
+
+    if (await TrackingService.isRunning) {
+      _gpsError = null;
+      _tracking = true;
+      _startPolling();
+      _notify();
+      return null;
+    }
+
     final problem = await _checkTrackingReady();
     if (problem != null) {
       return problem;
     }
+    if (!await _requestNotificationPermission()) {
+      return const TripStartError(
+        'Permite notificările pentru a putea continua tracking-ul '
+        'din fundal.',
+      );
+    }
+
+    final started = await TrackingService.start(_activeTrip!);
+    if (!started) {
+      return const TripStartError(
+        'Serviciul de tracking nu a pornit. Încearcă din nou.',
+      );
+    }
+
     _gpsError = null;
-    _startStream();
+    _tracking = true;
+    _startPolling();
     _notify();
     return null;
   }
@@ -202,11 +282,13 @@ class TripController extends ChangeNotifier {
     return null;
   }
 
-  Future<void> _requestNotificationPermission() async {
+  Future<bool> _requestNotificationPermission() async {
     try {
-      await Permission.notification.request();
+      final status = await Permission.notification.request();
+      return status.isGranted;
     } catch (_) {
-      // Notificarea este utilă, dar tracking-ul nu depinde de ea.
+      // Platformele mai vechi nu au permisiune separată de notificări.
+      return true;
     }
   }
 
@@ -277,7 +359,7 @@ class TripController extends ChangeNotifier {
     });
   }
 
-  Future<String?> stopTrip() async {
+  Future<String?> stopTrip({bool waitForRoute = false}) async {
     if (_finishing) {
       return null;
     }
@@ -285,6 +367,11 @@ class TripController extends ChangeNotifier {
     if (trip == null) {
       return 'Nu există o călătorie activă.';
     }
+
+    if (!background && await TrackingService.isRunning) {
+      return _stopBackgroundTrip(trip);
+    }
+
     _finishing = true;
     try {
       await _endStream();
@@ -310,17 +397,47 @@ class TripController extends ChangeNotifier {
       );
       await db.updateTrip(completed);
 
-      _activeTrip = null;
-      _activePoints = [];
-      _liveAnalysis = null;
-      _gpsError = null;
-      _notify();
-      await refreshHistory();
-      unawaited(_reconstructAndSync(completed));
+      await _clearActiveState();
+      if (waitForRoute) {
+        await _reconstructAndSync(completed);
+      } else {
+        unawaited(_reconstructAndSync(completed));
+      }
       return null;
     } finally {
       _finishing = false;
     }
+  }
+
+  /// Oprirea din UI când tracking-ul rulează în serviciul de fundal.
+  Future<String?> _stopBackgroundTrip(Trip trip) async {
+    _finishing = true;
+    try {
+      TrackingService.sendCommand('stop');
+      final completed = await _waitForTripEnd(trip.id);
+      if (completed == null) {
+        return 'Călătoria nu s-a putut finaliza. Deschide aplicația și '
+            'încearcă din nou.';
+      }
+      await _clearActiveState();
+      return null;
+    } finally {
+      _finishing = false;
+    }
+  }
+
+  Future<Trip?> _waitForTripEnd(String tripId) async {
+    for (var attempt = 0; attempt < 240; attempt++) {
+      final trip = await db.getTrip(tripId);
+      if (trip == null) {
+        return null;
+      }
+      if (trip.status != TripStatus.active) {
+        return trip;
+      }
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    return null;
   }
 
   bool _isReconstructableGap(TripGap gap) {
@@ -434,6 +551,10 @@ class TripController extends ChangeNotifier {
   /// OFF-09: reîncearcă rutele rămase în așteptare, apoi trimite la
   /// server călătoriile modificate și celelalte sincronizări restante.
   Future<void> _retryRoutesAndSync() async {
+    // Cât timp serviciul de fundal rulează, el se ocupă de sync.
+    if (!background && await TrackingService.isRunning) {
+      return;
+    }
     await _reconstructPendingRoutes();
     await syncPendingTrips();
   }
@@ -475,6 +596,22 @@ class TripController extends ChangeNotifier {
     if (trip == null) {
       return 'Nu există o călătorie activă.';
     }
+
+    if (!background && await TrackingService.isRunning) {
+      _finishing = true;
+      try {
+        TrackingService.sendCommand('cancel');
+        final ended = await _waitForTripEnd(trip.id);
+        if (ended == null) {
+          return 'Călătoria nu a putut fi anulată.';
+        }
+        await _clearActiveState();
+        return null;
+      } finally {
+        _finishing = false;
+      }
+    }
+
     _finishing = true;
     try {
       await _endStream();
@@ -482,12 +619,7 @@ class TripController extends ChangeNotifier {
       await db.updateTrip(
         trip.withStatus(TripStatus.cancelled, endedAt: DateTime.now().toUtc()),
       );
-      _activeTrip = null;
-      _activePoints = [];
-      _liveAnalysis = null;
-      _gpsError = null;
-      _notify();
-      await refreshHistory();
+      await _clearActiveState();
       return null;
     } finally {
       _finishing = false;
@@ -501,7 +633,93 @@ class TripController extends ChangeNotifier {
     await subscription?.cancel();
   }
 
+  void _startPolling() {
+    if (background) {
+      return;
+    }
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      unawaited(_refreshActiveFromDb());
+    });
+  }
+
+  /// UI-ul citește punctele scrise de serviciul de fundal.
+  Future<void> _refreshActiveFromDb() async {
+    if (_pollingBusy || _disposed) {
+      return;
+    }
+    _pollingBusy = true;
+    try {
+      final active = await db.getActiveTrip(ownerEmail);
+      if (active == null) {
+        if (_activeTrip != null || _tracking) {
+          await _clearActiveState();
+        }
+        return;
+      }
+
+      if (!await TrackingService.isRunning) {
+        _serviceCheckFailures++;
+        // La pornire serviciul poate fi încă în tranziție; așteptăm 3 cicluri.
+        if (_serviceCheckFailures < 3) {
+          return;
+        }
+        _tracking = false;
+        _pollTimer?.cancel();
+        _pollTimer = null;
+        _gpsError =
+            'Tracking-ul de fundal s-a oprit. Poți relua înregistrarea.';
+        _notify();
+        return;
+      }
+      _serviceCheckFailures = 0;
+
+      _activeTrip = active;
+      _activePoints = await db.getPoints(active.id);
+      _liveAnalysis = analyzeTrip(_activePoints, startedAt: active.startedAt);
+      _tracking = true;
+      _notify();
+    } finally {
+      _pollingBusy = false;
+    }
+  }
+
+  Future<void> _clearActiveState() async {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    _activeTrip = null;
+    _activePoints = [];
+    _liveAnalysis = null;
+    _tracking = false;
+    _gpsError = null;
+    _notify();
+    await refreshHistory();
+  }
+
   Future<List<GpsPoint>> loadPoints(String tripId) => db.getPoints(tripId);
+
+  Future<Trip?> loadTrip(String tripId) async {
+    final trip = await db.getTrip(tripId);
+    if (trip == null || trip.ownerEmail != ownerEmail) {
+      return null;
+    }
+    return trip;
+  }
+
+  Future<Trip> updateTripPlaces(
+    Trip trip, {
+    String? startPlace,
+    String? endPlace,
+  }) async {
+    final updated = trip.withPlaces(
+      startPlace: startPlace,
+      endPlace: endPlace,
+    );
+    await db.updateTrip(updated);
+    _replaceHistoryTrip(updated);
+    _notify();
+    return updated;
+  }
 
   Future<String?> syncTrip(Trip trip) async {
     if (trip.status != TripStatus.completed) {
@@ -626,6 +844,8 @@ class TripController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _pollTimer?.cancel();
+    _pollTimer = null;
     final connectivity = _connectivitySubscription;
     final position = _positionSub;
     _connectivitySubscription = null;
