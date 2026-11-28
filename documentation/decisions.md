@@ -143,6 +143,14 @@ punctele salvate local; calculul este determinist și poate fi refăcut.
 - Notificarea persistentă afișează distanța, viteza și durata, plus
   butonul **Oprește**. Oprirea din notificare finalizează călătoria;
   oprirea din ecranul aplicației trimite aceeași comandă serviciului.
+- UI-ul și task-ul de fundal folosesc aceeași conexiune SQLite nativă.
+  Task-ul **nu trebuie să închidă baza**: `close()` ar invalida baza și
+  în aplicația principală (`database_closed`), ceea ce strica sync-ul și
+  detaliile după oprirea din notificare. Conexiunea se închide doar la
+  terminarea procesului.
+- Pe telefoanele cu optimizări agresive (Huawei/Honor, Xiaomi) se cere
+  exceptarea de la optimizarea bateriei la pornirea tracking-ului;
+  fără ea, notificarea și serviciul pot fi înghețate după swipe.
 - `geolocator` este folosit în isolate-ul de fundal fără propria
   notificare; FGT deține serviciul din prim-plan. Permisiunile sunt
   declarate în `android/app/src/main/AndroidManifest.xml`.
@@ -290,6 +298,12 @@ Documentația este generată automat la `/docs`.
   valide, poziția curentă, markerul de start și un buton de centrare.
   Harta se actualizează doar când sosesc puncte noi; cronometrul are
   propriul ciclu de reconstrucție.
+- Tile-urile folosesc un provider anulabil, iar camera se deplasează
+  animat (~900 ms) între poziții, ca să nu mai sară. Rămâne
+  `flutter_map` cu tile-uri raster OSM; Mapbox necesită token/cost, iar
+  o migrare la MapLibre vectorial este posibilă ulterior, separat.
+- Fără internet, tile-urile hărții nu se încarcă, dar punctele GPS și
+  traseul continuă să fie salvate local; harta nu blochează tracking-ul.
 - Traseul este împărțit în segmente. Nu se desenează nicio linie peste
   o întrerupere de semnal nereconstruită. Segmentele estimate sunt
   desenate punctat, cu portocaliu, față de segmentele măsurate, care
@@ -323,12 +337,19 @@ Documentația este generată automat la `/docs`.
   inclusiv pentru întreruperi de semnal, rută estimată, viteză curentă,
   persistența sesiunii și localitățile de start/sfârșit. Build-ul
   Android release trece cu serviciul de fundal și notificările.
-- Corecturile EPIC 16 sunt acoperite de teste unitare/API. **Nu au fost
-  încă verificate pe dispozitiv**: tracking-ul după swipe din recente,
-  notificarea cu buton Stop, notificarea finală și tap-ul către detalii,
-  localitățile reale, sesiunea după repornire, harta la 2 secunde,
-  comportamentul cu ecranul stins, reconstrucția unei pierderi reale de
-  semnal și consumul de baterie.
+- Corecturile EPIC 16 sunt acoperite de teste unitare/API.
+- Verificat pe tableta TXZ-W09 (Android 12) la 2026-11-28: sesiunea
+  persistă după repornire; notificarea continuă să se actualizeze după
+  swipe din recente (41 s → 1 min 11 s); oprirea din notificare
+  finalizează călătoria; notificarea finală apare cu km și localități;
+  tap-ul deschide detaliile, iar localitățile apar în pagină; sync-ul
+  funcționează după fix-ul `database_closed`; oprirea fără internet
+  salvează local, marchează sync eșuat, iar sync-ul reușește automat
+  după reconectare; dialogul de optimizare a bateriei apare.
+- **Neverificat pe teren**: deplasarea reală cu GPS outdoor (punctele
+  live și harta în mișcare), colectarea offline în mișcare (în avion,
+  în interior, nu a existat fix GPS), reconstrucția unei pierderi reale
+  de semnal și consumul de baterie pe durată lungă.
 - Pe tabletă: ecranul de login, permisiunea de locație, tracking-ul,
   notificarea persistentă, baza SQLite locală și detaliile cu hartă au
   fost verificate.
